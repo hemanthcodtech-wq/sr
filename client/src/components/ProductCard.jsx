@@ -4,23 +4,12 @@ import { ShoppingCart, Heart, Star, Store } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
 
-const categoryFallbacks = {
-  'Fitness': 'https://images.unsplash.com/photo-1517838277536-f5f99be501cd?w=400&auto=format&fit=crop&q=80',
-  'Home & Kitchen': 'https://images.unsplash.com/photo-1585515320310-259814833e62?w=400&auto=format&fit=crop&q=80',
-  'Toys': 'https://images.unsplash.com/photo-1566576912321-d58ddd7a6088?w=400&auto=format&fit=crop&q=80',
-  'Electronics': 'https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?w=400&auto=format&fit=crop&q=80',
-  'Fashion': 'https://images.unsplash.com/photo-1596755094514-f87e34085b2c?w=400&auto=format&fit=crop&q=80',
-  'Beauty': 'https://images.unsplash.com/photo-1556228720-195a672e8a03?w=400&auto=format&fit=crop&q=80',
-  'Footwear': 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=400&auto=format&fit=crop&q=80',
-};
-const defaultFallback = 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=400&auto=format&fit=crop&q=80';
-
 const ProductCard = ({ product, showVendorBadge = true, mobileCols = 4 }) => {
   const { addToCart, toggleWishlist, isInWishlist } = useCart();
   const { showToast } = useToast();
 
-  const price = product.price || 0;
-  const discountPrice = product.discountPrice || 0;
+  const price = Number(product.price || 0);
+  const discountPrice = Number(product.discountPrice || 0);
   const hasDiscount = discountPrice > 0 && discountPrice < price;
   const displayPrice = hasDiscount ? discountPrice : price;
   const discountPercent = hasDiscount
@@ -32,14 +21,17 @@ const ProductCard = ({ product, showVendorBadge = true, mobileCols = 4 }) => {
   const imageSrc =
     product.images && product.images.length > 0 && product.images[0]
       ? product.images[0]
-      : product.image || categoryFallbacks[product.category] || defaultFallback;
+      : product.image || '/logo.png';
 
   const vendorName =
     product.vendorName ||
     product.store?.storeName ||
     product.vendor?.store?.storeName ||
     product.vendor?.name ||
-    'Shoppinest';
+    '';
+  const stockCount = Number(product.stock ?? 0);
+  const ratingValue = Number(product.rating || 0);
+  const reviewCount = Number(product.numReviews || product.reviews?.length || 0);
 
   const handleAddToCart = (e) => {
     e.preventDefault();
@@ -58,7 +50,7 @@ const ProductCard = ({ product, showVendorBadge = true, mobileCols = 4 }) => {
     <div className="bg-white rounded-md sm:rounded-xl border border-slate-200/90 shadow-2xs hover:shadow-xs transition-all duration-200 p-1 sm:p-2 flex flex-col justify-between group relative select-none">
       {/* Top Header: Vendor Mini Badge (left) & Discount Badge / Wishlist (right) */}
       <div className="flex items-center justify-between w-full mb-0.5 gap-0.5 leading-none">
-        {showVendorBadge ? (
+        {showVendorBadge && vendorName ? (
           <div className="flex items-center gap-0.5 bg-slate-50 border border-slate-100 px-1 py-0.2 rounded text-[6.5px] sm:text-[8px] font-bold text-slate-500 max-w-[55%] truncate">
             <Store className="w-2 h-2 text-slate-400 flex-shrink-0" />
             <span className="truncate">{vendorName}</span>
@@ -94,7 +86,7 @@ const ProductCard = ({ product, showVendorBadge = true, mobileCols = 4 }) => {
             loading="lazy"
             onError={(e) => {
               e.currentTarget.onerror = null;
-              e.currentTarget.src = categoryFallbacks[product.category] || defaultFallback;
+              e.currentTarget.src = '/logo.png';
             }}
           />
         </Link>
@@ -122,20 +114,29 @@ const ProductCard = ({ product, showVendorBadge = true, mobileCols = 4 }) => {
               </span>
             )}
           </div>
-          <span className="inline-flex items-center gap-0.5 bg-[#0f8a48] text-white text-[6.5px] sm:text-[8px] font-bold px-0.5 py-0.2 rounded flex-shrink-0 leading-none">
-            <span>★</span>
-            <span>{Number(product.rating) || 4.8}</span>
-          </span>
+          {ratingValue > 0 && (
+            <span className="inline-flex items-center gap-0.5 bg-[#0f8a48] text-white text-[6.5px] sm:text-[8px] font-bold px-0.5 py-0.2 rounded flex-shrink-0 leading-none">
+              <span>★</span>
+              <span>{ratingValue}</span>
+              {reviewCount > 0 && <span className="hidden sm:inline">({reviewCount})</span>}
+            </span>
+          )}
         </div>
 
-        {/* Free Delivery Tag */}
-        <div className="flex items-center justify-between text-[6.5px] sm:text-[8px] pt-0.5 leading-none">
-          <span className="font-bold text-emerald-700 bg-emerald-50 px-0.5 py-0.2 rounded">
-            Free Delivery
+        {/* Stock & Category from Database */}
+        <div className="flex items-center justify-between text-[6.5px] sm:text-[8px] pt-0.5 leading-none gap-1">
+          <span
+            className={`font-bold px-0.5 py-0.2 rounded ${
+              stockCount > 0 ? 'text-emerald-700 bg-emerald-50' : 'text-rose-700 bg-rose-50'
+            }`}
+          >
+            {stockCount > 0 ? `In Stock (${stockCount})` : 'Out of Stock'}
           </span>
-          <span className="text-slate-400 truncate max-w-[45%] hidden sm:inline">
-            {vendorName}
-          </span>
+          {product.category && (
+            <span className="text-slate-400 truncate max-w-[45%] hidden sm:inline">
+              {product.category}
+            </span>
+          )}
         </div>
       </div>
 

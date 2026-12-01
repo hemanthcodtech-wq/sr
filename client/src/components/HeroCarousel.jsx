@@ -82,11 +82,11 @@ const defaultBannerSlides = [
 ];
 
 const HeroCarousel = () => {
-  const [activeSlides, setActiveSlides] = useState(defaultBannerSlides);
+  const [activeSlides, setActiveSlides] = useState([]);
   const [current, setCurrent] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
 
-  // Fetch active custom Cloudinary banners from backend
+  // Fetch active custom banners strictly from database
   useEffect(() => {
     const fetchBanners = async () => {
       try {
@@ -105,9 +105,12 @@ const HeroCarousel = () => {
           }));
           setActiveSlides(mappedBanners);
           setCurrent(0);
+        } else {
+          setActiveSlides([]);
         }
       } catch (err) {
-        console.warn('Using default hero carousel fallback:', err.message);
+        console.warn('Could not load database banners:', err.message);
+        setActiveSlides([]);
       }
     };
     fetchBanners();
@@ -121,6 +124,8 @@ const HeroCarousel = () => {
     }, 6000);
     return () => clearInterval(interval);
   }, [isPaused, activeSlides.length]);
+
+  if (activeSlides.length === 0) return null;
 
   const slide = activeSlides[current] || activeSlides[0];
 

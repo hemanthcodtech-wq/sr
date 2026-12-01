@@ -7,6 +7,7 @@ import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import BottomNav from './components/BottomNav';
 import ScrollToTop from './components/ScrollToTop';
+import RouteSeo from './components/RouteSeo';
 import LoadingScreen from './components/LoadingScreen';
 import AppRoutes from './routes/AppRoutes';
 
@@ -39,6 +40,7 @@ const AppLayout = () => {
 function App() {
   return (
     <Router>
+      <RouteSeo />
       <ScrollToTop />
       <ToastProvider>
         <AuthProvider>

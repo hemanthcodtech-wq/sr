@@ -97,35 +97,8 @@ const Products = () => {
           </p>
         </div>
 
-        {/* Sort, Mobile Density Switcher & Mobile Filter Toggle */}
+        {/* Sort & Mobile Filter Toggle */}
         <div className="flex items-center gap-1.5 sm:gap-3 flex-wrap justify-between sm:justify-end">
-          {/* Mobile Density Switcher: 3 or 4 per row */}
-          <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 sm:hidden">
-            <button
-              type="button"
-              onClick={() => handleSetMobileCols(3)}
-              className={`px-1.5 py-0.5 rounded text-[8.5px] font-bold transition cursor-pointer ${
-                mobileCols === 3
-                  ? 'bg-[#0f8a48] text-white shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-              title="Display 3 products per row on mobile"
-            >
-              3 / row
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSetMobileCols(4)}
-              className={`px-1.5 py-0.5 rounded text-[8.5px] font-bold transition cursor-pointer ${
-                mobileCols === 4
-                  ? 'bg-[#0f8a48] text-white shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-              title="Display 4 products per row on mobile"
-            >
-              4 / row
-            </button>
-          </div>
 
           <div className="flex items-center gap-1.5">
             <button
@@ -236,18 +209,18 @@ const Products = () => {
           )}
         </aside>
 
-        {/* Products Grid: 3 or 4 items per row on mobile matching svworks.com.in ultra-dense compact style */}
+        {/* Products Grid: 3 items per row on mobile */}
         <div className="lg:col-span-3">
           {loading ? (
-            <div className={`grid ${mobileCols === 4 ? 'grid-cols-4' : 'grid-cols-3'} sm:grid-cols-4 md:grid-cols-4 lg:grid-cols-4 xl:grid-cols-5 gap-1 sm:gap-2.5`}>
+            <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-4 xl:grid-cols-5 gap-1.5 sm:gap-2.5">
               {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((i) => (
                 <div key={i} className="h-32 sm:h-44 rounded-md sm:rounded-xl bg-slate-100 animate-pulse border border-slate-200/60" />
               ))}
             </div>
           ) : products.length > 0 ? (
-            <div className={`grid ${mobileCols === 4 ? 'grid-cols-4' : 'grid-cols-3'} sm:grid-cols-4 md:grid-cols-4 lg:grid-cols-4 xl:grid-cols-5 gap-1 sm:gap-2.5`}>
+            <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-4 xl:grid-cols-5 gap-1.5 sm:gap-2.5">
               {products.map((product) => (
-                <ProductCard key={product._id} product={product} mobileCols={mobileCols} />
+                <ProductCard key={product._id} product={product} />
               ))}
             </div>
           ) : (

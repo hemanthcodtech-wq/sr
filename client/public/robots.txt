@@ -1,0 +1,23 @@
+User-agent: *
+Allow: /
+
+# Disallow private dashboards, auth, and user-specific pages
+Disallow: /admin
+Disallow: /vendor/dashboard
+Disallow: /vendor/products
+Disallow: /vendor/orders
+Disallow: /vendor/wallet
+Disallow: /vendor/promote
+Disallow: /vendor/profile
+Disallow: /checkout
+Disallow: /cart
+Disallow: /wishlist
+Disallow: /profile
+Disallow: /my-orders
+Disallow: /track-order
+Disallow: /order/
+Disallow: /login
+Disallow: /register
+Disallow: /verify-otp
+
+Sitemap: https://srivenkateswaraindia.com/sitemap.xml

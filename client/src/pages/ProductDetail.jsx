@@ -29,6 +29,7 @@ import {
 import api from '../services/api';
 import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
+import { setMetaTag, setCanonicalLink } from '../components/RouteSeo';
 
 const ProductDetail = () => {
   const { id } = useParams();
@@ -87,6 +88,70 @@ const ProductDetail = () => {
 
     fetchProduct();
   }, [id]);
+
+  // Dynamic Product SEO & JSON-LD Structured Data
+  useEffect(() => {
+    if (!product) return;
+    const siteUrl = 'https://srivenkateswaraindia.com';
+    const productUrl = `${siteUrl}/products/${product._id}`;
+    const title = `${product.title} | Sri Venkateswara India`;
+    const rawDesc = product.description || `Buy ${product.title} online at Sri Venkateswara India with fast delivery.`;
+    const description = rawDesc.replace(/\s+/g, ' ').trim().slice(0, 158);
+    const image = product.images?.[0] || `${siteUrl}/logo.png`;
+    const price = Number(product.discountPrice || product.price || 0);
+
+    document.title = title;
+    setCanonicalLink(productUrl);
+    setMetaTag('name', 'description', description);
+    setMetaTag('property', 'og:title', title);
+    setMetaTag('property', 'og:description', description);
+    setMetaTag('property', 'og:url', productUrl);
+    setMetaTag('property', 'og:image', image);
+    setMetaTag('name', 'twitter:title', title);
+    setMetaTag('name', 'twitter:description', description);
+    setMetaTag('name', 'twitter:image', image);
+
+    const schema = {
+      '@context': 'https://schema.org',
+      '@type': 'Product',
+      name: product.title,
+      image: product.images?.length ? product.images : [image],
+      description,
+      brand: {
+        '@type': 'Brand',
+        name: product.store?.storeName || product.vendorName || 'Sri Venkateswara India',
+      },
+      offers: {
+        '@type': 'Offer',
+        url: productUrl,
+        priceCurrency: 'INR',
+        price,
+        availability:
+          product.stock === 0 ? 'https://schema.org/OutOfStock' : 'https://schema.org/InStock',
+      },
+    };
+    if (product.rating) {
+      schema.aggregateRating = {
+        '@type': 'AggregateRating',
+        ratingValue: Number(product.rating),
+        reviewCount: Number(product.numReviews || product.reviews?.length || 1),
+      };
+    }
+
+    let script = document.getElementById('product-jsonld');
+    if (!script) {
+      script = document.createElement('script');
+      script.id = 'product-jsonld';
+      script.type = 'application/ld+json';
+      document.head.appendChild(script);
+    }
+    script.textContent = JSON.stringify(schema);
+
+    return () => {
+      const existing = document.getElementById('product-jsonld');
+      if (existing) existing.remove();
+    };
+  }, [product]);
 
   if (loading) {
     return (

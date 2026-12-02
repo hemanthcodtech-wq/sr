@@ -22,6 +22,11 @@ const bannerSchema = new mongoose.Schema(
       required: [true, 'Banner image URL is required'],
       trim: true,
     },
+    s3Key: {
+      type: String,
+      default: '',
+      trim: true,
+    },
     cloudinaryId: {
       type: String,
       default: '',

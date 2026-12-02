@@ -137,10 +137,10 @@ const HeroCarousel = () => {
         onMouseEnter={() => setIsPaused(true)}
         onMouseLeave={() => setIsPaused(false)}
       >
-        {/* If Custom Cloudinary Banner Uploaded by Admin */}
+        {/* If Custom S3 Banner Uploaded by Admin */}
         {slide?.isCustom ? (
           <div className="relative w-full min-h-[165px] sm:min-h-[240px] md:min-h-[310px] lg:min-h-[360px] xl:min-h-[400px] flex items-center overflow-hidden bg-slate-950">
-            {/* Cloudinary Background Banner Image */}
+            {/* S3 Background Banner Image */}
             <img
               src={slide.imageUrl}
               alt={slide.title || 'Promotional Banner'}

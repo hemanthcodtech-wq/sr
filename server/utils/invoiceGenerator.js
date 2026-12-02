@@ -1,7 +1,7 @@
-const { uploadToCloudinary } = require('../config/cloudinary');
+const { uploadToS3 } = require('../config/s3');
 
 /**
- * Generate invoice HTML template and upload to Cloudinary (or return formatted invoice)
+ * Generate invoice HTML template and upload to AWS S3 (or return preview path)
  */
 const generateInvoice = async (order) => {
   const grandTotal = Number(order.totalAmount || 0);
@@ -120,10 +120,15 @@ const generateInvoice = async (order) => {
 
   try {
     const buffer = Buffer.from(invoiceHtml, 'utf-8');
-    const uploadResult = await uploadToCloudinary(buffer, 'multivendor_invoices', `${order.invoiceNumber}.html`);
+    const uploadResult = await uploadToS3(
+      buffer,
+      'multivendor_invoices',
+      `${order.invoiceNumber}.html`,
+      'text/html; charset=utf-8'
+    );
     return uploadResult.secure_url;
   } catch (err) {
-    console.warn('Could not upload invoice directly to Cloudinary:', err.message);
+    console.warn('Could not upload invoice directly to S3:', err.message);
     return `/api/orders/${order._id}/invoice-preview`;
   }
 };

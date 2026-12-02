@@ -1,7 +1,7 @@
 const mongoose = require('mongoose');
 const Product = require('../models/Product');
 const Store = require('../models/Store');
-const { uploadToCloudinary } = require('../config/cloudinary');
+const { uploadToS3 } = require('../config/s3');
 const { mockProducts, mockStores } = require('../config/mockStore');
 const { scrapeProductUrl, getSourcingTemplates } = require('../utils/urlScraper');
 
@@ -442,7 +442,7 @@ exports.getCategories = async (req, res, next) => {
   }
 };
 
-// @desc    Upload single product image to Cloudinary
+// @desc    Upload single product image to AWS S3
 // @route   POST /api/products/upload-image
 // @access  Private (Vendor / Admin)
 exports.uploadProductImage = async (req, res, next) => {
@@ -452,13 +452,20 @@ exports.uploadProductImage = async (req, res, next) => {
     }
 
     try {
-      const result = await uploadToCloudinary(req.file.buffer, 'multivendor_products', req.file.originalname);
+      const result = await uploadToS3(
+        req.file.buffer,
+        'multivendor_products',
+        req.file.originalname,
+        req.file.mimetype
+      );
       return res.status(200).json({
         success: true,
         url: result.secure_url,
+        key: result.key,
+        downloadUrl: `/api/files/download?key=${encodeURIComponent(result.key)}`,
       });
     } catch (err) {
-      console.warn('[Cloudinary product upload fallback]', err.message);
+      console.warn('[S3 product upload fallback]', err.message);
       const dataUri = `data:${req.file.mimetype};base64,${req.file.buffer.toString('base64')}`;
       return res.status(200).json({
         success: true,
@@ -470,7 +477,7 @@ exports.uploadProductImage = async (req, res, next) => {
   }
 };
 
-// @desc    Upload multiple product images to Cloudinary
+// @desc    Upload multiple product images to AWS S3
 // @route   POST /api/products/upload-images
 // @access  Private (Vendor / Admin)
 exports.uploadProductImages = async (req, res, next) => {
@@ -482,10 +489,15 @@ exports.uploadProductImages = async (req, res, next) => {
 
     const uploadPromises = files.map(async (file) => {
       try {
-        const result = await uploadToCloudinary(file.buffer, 'multivendor_products', file.originalname);
+        const result = await uploadToS3(
+          file.buffer,
+          'multivendor_products',
+          file.originalname,
+          file.mimetype
+        );
         return result.secure_url;
       } catch (err) {
-        console.warn(`[Cloudinary fallback for ${file.originalname}]`, err.message);
+        console.warn(`[S3 fallback for ${file.originalname}]`, err.message);
         return `data:${file.mimetype};base64,${file.buffer.toString('base64')}`;
       }
     });

@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import AdminLayout from '../../components/admin/AdminLayout';
 import api from '../../services/api';
+import { getS3DownloadUrl } from '../../utils/s3File';
 import { useToast } from '../../context/ToastContext';
 
 const AdminVendorDetail = () => {
@@ -1095,7 +1096,14 @@ const AdminVendorDetail = () => {
                 className="max-w-full max-h-[65vh] object-contain rounded-xl shadow-xs"
               />
             </div>
-            <div className="flex justify-end">
+            <div className="flex justify-end gap-2">
+              <a
+                href={getS3DownloadUrl(selectedDocModal.url, `${selectedDocModal.title.replace(/\s+/g, '_')}`)}
+                download
+                className="px-4 py-2 bg-emerald-600 text-white rounded-xl text-xs font-bold hover:bg-emerald-700 transition inline-flex items-center gap-1.5"
+              >
+                Download from S3
+              </a>
               <button
                 type="button"
                 onClick={() => setSelectedDocModal(null)}

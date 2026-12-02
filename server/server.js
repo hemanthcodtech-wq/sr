@@ -46,6 +46,7 @@ const couponRoutes = require('./routes/couponRoutes');
 const deodapRoutes = require('./routes/deodapRoutes');
 const notificationRoutes = require('./routes/notificationRoutes');
 const bannerRoutes = require('./routes/bannerRoutes');
+const fileRoutes = require('./routes/fileRoutes');
 const errorHandler = require('./middleware/errorHandler');
 
 // Mount Routes
@@ -61,6 +62,7 @@ app.use('/api/coupons', couponRoutes);
 app.use('/api/deodap', deodapRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/banners', bannerRoutes);
+app.use('/api/files', fileRoutes);
 
 // Health Check API
 app.get('/api/health', (req, res) => {

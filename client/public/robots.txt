@@ -21,3 +21,4 @@ Disallow: /register
 Disallow: /verify-otp
 
 Sitemap: https://srivenkateswaraindia.com/sitemap.xml
+Sitemap: https://www.srivenkateswaraindia.com/sitemap.xml

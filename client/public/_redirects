@@ -1,6 +1,3 @@
-# Redirect www to canonical apex domain to prevent duplicate content
-https://www.srivenkateswaraindia.com/*  https://srivenkateswaraindia.com/:splat  301!
-
-# SPA Redirect Rule for Netlify
+# SPA Redirect Rule for Netlify (Serves both srivenkateswaraindia.com and www.srivenkateswaraindia.com)
 # All routes fallback to index.html with 200 HTTP status so React Router handles routing
 /*    /index.html   200

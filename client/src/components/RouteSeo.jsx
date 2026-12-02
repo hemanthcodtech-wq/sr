@@ -1,9 +1,18 @@
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 
-const SITE_URL = 'https://srivenkateswaraindia.com';
+const PRIMARY_SITE_URL = 'https://srivenkateswaraindia.com';
+const WWW_SITE_URL = 'https://www.srivenkateswaraindia.com';
 const SITE_NAME = 'Sri Venkateswara India';
-const DEFAULT_IMAGE = `${SITE_URL}/logo.png`;
+
+export const getSiteUrl = () => {
+  if (typeof window !== 'undefined') {
+    const host = window.location.hostname.toLowerCase();
+    if (host === 'www.srivenkateswaraindia.com') return WWW_SITE_URL;
+    if (host === 'srivenkateswaraindia.com') return PRIMARY_SITE_URL;
+  }
+  return PRIMARY_SITE_URL;
+};
 
 const ROUTE_META = {
   '/': {
@@ -98,6 +107,8 @@ const RouteSeo = () => {
   const { pathname, search } = useLocation();
 
   useEffect(() => {
+    const siteUrl = getSiteUrl();
+    const defaultImage = `${siteUrl}/logo.png`;
     const cleanPath = pathname === '/' ? '/' : pathname.replace(/\/+$/, '');
     const isNoIndex = NOINDEX_PREFIXES.some((prefix) => cleanPath.startsWith(prefix));
     const meta = ROUTE_META[cleanPath] || {
@@ -108,13 +119,13 @@ const RouteSeo = () => {
 
     // Preserve category context in title for /products?category=...
     let pageTitle = meta.title;
-    let canonicalUrl = `${SITE_URL}${cleanPath === '/' ? '/' : cleanPath}`;
+    let canonicalUrl = `${siteUrl}${cleanPath === '/' ? '/' : cleanPath}`;
     if (cleanPath === '/products') {
       const params = new URLSearchParams(search);
       const cat = params.get('category');
       if (cat && cat !== 'All') {
         pageTitle = `${cat} Products | ${SITE_NAME}`;
-        canonicalUrl = `${SITE_URL}/products?category=${encodeURIComponent(cat)}`;
+        canonicalUrl = `${siteUrl}/products?category=${encodeURIComponent(cat)}`;
       }
     }
 
@@ -131,10 +142,10 @@ const RouteSeo = () => {
     setMetaTag('property', 'og:title', pageTitle);
     setMetaTag('property', 'og:description', meta.description);
     setMetaTag('property', 'og:url', canonicalUrl);
-    setMetaTag('property', 'og:image', DEFAULT_IMAGE);
+    setMetaTag('property', 'og:image', defaultImage);
     setMetaTag('name', 'twitter:title', pageTitle);
     setMetaTag('name', 'twitter:description', meta.description);
-    setMetaTag('name', 'twitter:image', DEFAULT_IMAGE);
+    setMetaTag('name', 'twitter:image', defaultImage);
   }, [pathname, search]);
 
   return null;

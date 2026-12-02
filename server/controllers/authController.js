@@ -5,7 +5,7 @@ const Coupon = require('../models/Coupon');
 const PlatformSetting = require('../models/PlatformSetting');
 const jwt = require('jsonwebtoken');
 const { mockUsers, mockStores, mockCoupons, mockSettings } = require('../config/mockStore');
-const { uploadToCloudinary } = require('../config/cloudinary');
+const { uploadToS3 } = require('../config/s3');
 const { createNotification } = require('./notificationController');
 
 // Helper to generate JWT token
@@ -196,8 +196,7 @@ exports.verifyEmailOtp = async (req, res, next) => {
   }
 };
 
-// @desc    Register new user (Customer or Merchant)
-// @desc    Upload document standalone to Cloudinary
+// @desc    Upload document standalone to AWS S3
 // @route   POST /api/auth/upload-document
 // @access  Public
 exports.uploadDocumentStandalone = async (req, res, next) => {
@@ -206,16 +205,19 @@ exports.uploadDocumentStandalone = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'No document file provided' });
     }
 
-    const uploadResult = await uploadToCloudinary(
+    const uploadResult = await uploadToS3(
       req.file.buffer,
       'amezon_documents',
-      req.file.originalname
+      req.file.originalname,
+      req.file.mimetype
     );
 
     res.status(200).json({
       success: true,
       documentUrl: uploadResult.secure_url,
-      documentPublicId: uploadResult.public_id,
+      documentPublicId: uploadResult.key,
+      documentKey: uploadResult.key,
+      downloadUrl: `/api/files/download?key=${encodeURIComponent(uploadResult.key)}`,
       documentOriginalName: req.file.originalname,
     });
   } catch (err) {
@@ -293,58 +295,61 @@ exports.register = async (req, res, next) => {
     // Upload Profile Picture / Avatar if provided during registration
     if (avatarFile) {
       try {
-        console.log(`[Amezon Auth] Uploading Profile Picture to Cloudinary: ${avatarFile.originalname} (${avatarFile.size} bytes)`);
-        const uploadResult = await uploadToCloudinary(
+        console.log(`[Amezon Auth] Uploading Profile Picture to S3: ${avatarFile.originalname} (${avatarFile.size} bytes)`);
+        const uploadResult = await uploadToS3(
           avatarFile.buffer,
           'amezon_avatars',
-          avatarFile.originalname
+          avatarFile.originalname,
+          avatarFile.mimetype
         );
         avatarUrl = uploadResult.secure_url || '';
         console.log(`[Amezon Auth] Profile Picture uploaded: ${avatarUrl}`);
       } catch (err) {
-        console.warn('[Cloudinary Profile Picture Note]', err.message);
+        console.warn('[S3 Profile Picture Note]', err.message);
         avatarUrl = `data:${avatarFile.mimetype};base64,${avatarFile.buffer.toString('base64')}`;
       }
     }
 
-    // Upload Aadhaar to Cloudinary
+    // Upload Aadhaar to AWS S3
     if (aadhaarFile) {
       try {
-        console.log(`[Amezon Auth] Uploading Aadhaar to Cloudinary: ${aadhaarFile.originalname} (${aadhaarFile.size} bytes)`);
-        const uploadResult = await uploadToCloudinary(
+        console.log(`[Amezon Auth] Uploading Aadhaar to S3: ${aadhaarFile.originalname} (${aadhaarFile.size} bytes)`);
+        const uploadResult = await uploadToS3(
           aadhaarFile.buffer,
           'amezon_documents',
-          aadhaarFile.originalname
+          aadhaarFile.originalname,
+          aadhaarFile.mimetype
         );
         aadhaarDocument = uploadResult.secure_url || '';
-        aadhaarPublicId = uploadResult.public_id || '';
+        aadhaarPublicId = uploadResult.key || '';
         console.log(`[Amezon Auth] Aadhaar uploaded: ${aadhaarDocument}`);
       } catch (err) {
-        console.error('[Cloudinary Aadhaar Upload Error]', err);
+        console.error('[S3 Aadhaar Upload Error]', err);
         return res.status(500).json({
           success: false,
-          message: 'Failed to upload Aadhaar card to Cloudinary: ' + err.message,
+          message: 'Failed to upload Aadhaar card to AWS S3: ' + err.message,
         });
       }
     }
 
-    // Upload PAN to Cloudinary
+    // Upload PAN to AWS S3
     if (panFile) {
       try {
-        console.log(`[Amezon Auth] Uploading PAN to Cloudinary: ${panFile.originalname} (${panFile.size} bytes)`);
-        const uploadResult = await uploadToCloudinary(
+        console.log(`[Amezon Auth] Uploading PAN to S3: ${panFile.originalname} (${panFile.size} bytes)`);
+        const uploadResult = await uploadToS3(
           panFile.buffer,
           'amezon_documents',
-          panFile.originalname
+          panFile.originalname,
+          panFile.mimetype
         );
         panDocument = uploadResult.secure_url || '';
-        panPublicId = uploadResult.public_id || '';
+        panPublicId = uploadResult.key || '';
         console.log(`[Amezon Auth] PAN uploaded: ${panDocument}`);
       } catch (err) {
-        console.error('[Cloudinary PAN Upload Error]', err);
+        console.error('[S3 PAN Upload Error]', err);
         return res.status(500).json({
           success: false,
-          message: 'Failed to upload PAN card to Cloudinary: ' + err.message,
+          message: 'Failed to upload PAN card to AWS S3: ' + err.message,
         });
       }
     }
@@ -352,15 +357,16 @@ exports.register = async (req, res, next) => {
     // Fallback or generic document
     if (genericDocFile && !documentUrl) {
       try {
-        const uploadResult = await uploadToCloudinary(
+        const uploadResult = await uploadToS3(
           genericDocFile.buffer,
           'amezon_documents',
-          genericDocFile.originalname
+          genericDocFile.originalname,
+          genericDocFile.mimetype
         );
         documentUrl = uploadResult.secure_url || '';
-        documentPublicId = uploadResult.public_id || '';
-      } catch (cloudErr) {
-        console.warn('[Cloudinary generic doc upload note]', cloudErr.message);
+        documentPublicId = uploadResult.key || '';
+      } catch (s3Err) {
+        console.warn('[S3 generic doc upload note]', s3Err.message);
       }
     }
 
@@ -757,10 +763,11 @@ exports.updateProfile = async (req, res, next) => {
 
     if (req.file) {
       try {
-        const uploadResult = await uploadToCloudinary(
+        const uploadResult = await uploadToS3(
           req.file.buffer,
           'amezon_avatars',
-          req.file.originalname
+          req.file.originalname,
+          req.file.mimetype
         );
         avatar = uploadResult.secure_url || '';
       } catch (err) {

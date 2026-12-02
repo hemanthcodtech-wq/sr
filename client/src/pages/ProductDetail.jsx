@@ -29,7 +29,7 @@ import {
 import api from '../services/api';
 import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
-import { setMetaTag, setCanonicalLink } from '../components/RouteSeo';
+import { setMetaTag, setCanonicalLink, getSiteUrl } from '../components/RouteSeo';
 
 const ProductDetail = () => {
   const { id } = useParams();
@@ -92,7 +92,7 @@ const ProductDetail = () => {
   // Dynamic Product SEO & JSON-LD Structured Data
   useEffect(() => {
     if (!product) return;
-    const siteUrl = 'https://srivenkateswaraindia.com';
+    const siteUrl = getSiteUrl();
     const productUrl = `${siteUrl}/products/${product._id}`;
     const title = `${product.title} | Sri Venkateswara India`;
     const rawDesc = product.description || `Buy ${product.title} online at Sri Venkateswara India with fast delivery.`;

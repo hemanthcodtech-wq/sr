@@ -1,5 +1,5 @@
 const Banner = require('../models/Banner');
-const { uploadToCloudinary, deleteFromCloudinary } = require('../config/cloudinary');
+const { uploadToS3, deleteFromS3 } = require('../config/s3');
 
 // @desc    Get all active banners (Public - for Homepage Hero Carousel)
 // @route   GET /api/banners
@@ -41,24 +41,25 @@ exports.getAllBannersAdmin = async (req, res) => {
   }
 };
 
-// @desc    Upload image to Cloudinary and create new Hero Banner
+// @desc    Upload image to AWS S3 and create new Hero Banner
 // @route   POST /api/banners
 // @access  Private (Admin)
 exports.createBanner = async (req, res) => {
   try {
     let imageUrl = req.body.imageUrl || '';
-    let cloudinaryId = '';
+    let s3Key = '';
 
-    // If an image file was uploaded via multer, send it to Cloudinary
+    // If an image file was uploaded via multer, send it to AWS S3
     if (req.file) {
-      console.log(`[Banner Upload] Uploading banner image to Cloudinary: ${req.file.originalname} (${req.file.size} bytes)`);
-      const uploadResult = await uploadToCloudinary(
+      console.log(`[Banner Upload] Uploading banner image to S3: ${req.file.originalname} (${req.file.size} bytes)`);
+      const uploadResult = await uploadToS3(
         req.file.buffer,
         'hero_banners',
-        req.file.originalname
+        req.file.originalname,
+        req.file.mimetype
       );
       imageUrl = uploadResult.secure_url;
-      cloudinaryId = uploadResult.public_id || '';
+      s3Key = uploadResult.key || '';
     }
 
     if (!imageUrl) {
@@ -84,7 +85,7 @@ exports.createBanner = async (req, res) => {
       subtitle,
       badge,
       imageUrl,
-      cloudinaryId,
+      s3Key,
       link: link || '/products',
       ctaText: ctaText || 'Shop Now',
       order: Number(order) || 0,
@@ -94,7 +95,7 @@ exports.createBanner = async (req, res) => {
 
     res.status(201).json({
       success: true,
-      message: 'Hero carousel banner created and saved to Cloudinary successfully',
+      message: 'Hero carousel banner created and saved to AWS S3 successfully',
       banner,
     });
   } catch (error) {
@@ -106,7 +107,7 @@ exports.createBanner = async (req, res) => {
   }
 };
 
-// @desc    Update existing banner (optionally replace image on Cloudinary)
+// @desc    Update existing banner (optionally replace image on AWS S3)
 // @route   PUT /api/banners/:id
 // @access  Private (Admin)
 exports.updateBanner = async (req, res) => {
@@ -121,18 +122,19 @@ exports.updateBanner = async (req, res) => {
 
     // Check if new image file was uploaded
     if (req.file) {
-      console.log(`[Banner Upload] Replacing banner image in Cloudinary: ${req.file.originalname}`);
-      // Remove old image from Cloudinary if existed
-      if (banner.cloudinaryId) {
-        await deleteFromCloudinary(banner.cloudinaryId);
+      console.log(`[Banner Upload] Replacing banner image in S3: ${req.file.originalname}`);
+      const existingKey = banner.s3Key || banner.cloudinaryId;
+      if (existingKey) {
+        await deleteFromS3(existingKey);
       }
-      const uploadResult = await uploadToCloudinary(
+      const uploadResult = await uploadToS3(
         req.file.buffer,
         'hero_banners',
-        req.file.originalname
+        req.file.originalname,
+        req.file.mimetype
       );
       banner.imageUrl = uploadResult.secure_url;
-      banner.cloudinaryId = uploadResult.public_id || '';
+      banner.s3Key = uploadResult.key || '';
     } else if (req.body.imageUrl && req.body.imageUrl !== banner.imageUrl) {
       banner.imageUrl = req.body.imageUrl;
     }
@@ -192,7 +194,7 @@ exports.toggleBannerActive = async (req, res) => {
   }
 };
 
-// @desc    Delete a banner and remove its file from Cloudinary
+// @desc    Delete a banner and remove its file from AWS S3
 // @route   DELETE /api/banners/:id
 // @access  Private (Admin)
 exports.deleteBanner = async (req, res) => {
@@ -205,16 +207,17 @@ exports.deleteBanner = async (req, res) => {
       });
     }
 
-    // Clean up asset from Cloudinary
-    if (banner.cloudinaryId) {
-      await deleteFromCloudinary(banner.cloudinaryId);
+    // Clean up asset from S3
+    const existingKey = banner.s3Key || banner.cloudinaryId;
+    if (existingKey) {
+      await deleteFromS3(existingKey);
     }
 
     await Banner.findByIdAndDelete(req.params.id);
 
     res.status(200).json({
       success: true,
-      message: 'Banner deleted and removed from Cloudinary successfully',
+      message: 'Banner deleted and removed from AWS S3 successfully',
     });
   } catch (error) {
     console.error('[Banner Controller Error - deleteBanner]:', error);

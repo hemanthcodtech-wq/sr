@@ -295,7 +295,7 @@ const Register = () => {
                     <div>
                       <h4 className="text-sm font-bold text-white">Audited Merchant KYC</h4>
                       <p className="text-xs text-blue-100/80 mt-0.5">
-                        Aadhaar and PAN details &amp; documents are securely encrypted in Cloudinary and the database.
+                        Aadhaar and PAN details &amp; documents are securely stored in AWS S3 and the database.
                       </p>
                     </div>
                   </div>

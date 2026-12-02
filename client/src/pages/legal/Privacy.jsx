@@ -24,7 +24,7 @@ const Privacy = () => {
         <section className="space-y-2">
           <h2 className="text-base font-bold text-slate-900">2. Payment Gateway Security (Razorpay)</h2>
           <p>
-            NexMart does not store complete debit or credit card details on its servers. All payments and subscription transactions are processed directly via Razorpay's PCI-DSS Level 1 compliant gateway utilizing industry-standard 256-bit SSL encryption.
+            Sri Venkateswara India does not store complete debit or credit card details on its servers. All payments and merchant plan transactions are processed directly via Razorpay&apos;s PCI-DSS Level 1 compliant gateway utilizing industry-standard 256-bit SSL encryption.
           </p>
         </section>
 
@@ -36,16 +36,16 @@ const Privacy = () => {
         </section>
 
         <section className="space-y-2">
-          <h2 className="text-base font-bold text-slate-900">4. Cloud Storage (Cloudinary)</h2>
+          <h2 className="text-base font-bold text-slate-900">4. Cloud Storage (AWS S3)</h2>
           <p>
-            Merchant storefront banners, logos, product media, and digital tax invoices are stored securely on Cloudinary's redundant global infrastructure.
+            Merchant storefront banners, logos, product media, KYC verification documents, and digital tax invoices are stored securely on Amazon Web Services (AWS S3) infrastructure.
           </p>
         </section>
 
         <section className="space-y-2">
           <h2 className="text-base font-bold text-slate-900">5. Contact Data Protection Officer</h2>
           <p>
-            For privacy queries or data deletion requests, contact our legal compliance team at <strong>privacy@nexmart.com</strong>.
+            For privacy queries or data deletion requests, contact our legal compliance team at <strong>support@srivenkateswaraindia.com</strong>.
           </p>
         </section>
       </div>

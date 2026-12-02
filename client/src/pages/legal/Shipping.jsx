@@ -17,7 +17,7 @@ const Shipping = () => {
         <section className="space-y-2">
           <h2 className="text-base font-bold text-slate-900">1. Direct Vendor Dispatch</h2>
           <p>
-            On NexMart, items are packaged and dispatched directly by the respective independent merchant operating the store. This direct fulfillment model eliminates depot holding delays.
+            On Sri Venkateswara India, items are packaged and dispatched directly by the respective independent merchant operating the store. This direct fulfillment model eliminates depot holding delays.
           </p>
         </section>
 

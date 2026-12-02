@@ -38,7 +38,7 @@ const ReturnRefund = () => {
         <section className="space-y-2">
           <h2 className="text-base font-bold text-slate-900">4. Dispute Escalation</h2>
           <p>
-            In the event of disagreement between a buyer and a vendor regarding an order, NexMart Marketplace Administration retains ultimate arbitration authority to ensure fair resolution.
+            In the event of disagreement between a buyer and a vendor regarding an order, Sri Venkateswara India Marketplace Administration retains ultimate arbitration authority to ensure fair resolution.
           </p>
         </section>
       </div>

@@ -84,6 +84,7 @@ const AdminProducts = () => {
   const [editTitle, setEditTitle] = useState('');
   const [editPrice, setEditPrice] = useState('');
   const [editSourcePrice, setEditSourcePrice] = useState('');
+  const [editDeliveryCharge, setEditDeliveryCharge] = useState('');
   const [editStock, setEditStock] = useState(10);
   const [editCategory, setEditCategory] = useState('Electronics');
   const [savingProduct, setSavingProduct] = useState(false);
@@ -197,8 +198,9 @@ const AdminProducts = () => {
         title: newProductForm.title,
         description: newProductForm.description || `${newProductForm.title} - High quality dropshipping product.`,
         price: cPrice,
-        discountPrice: newProductForm.discountPrice ? Number(newProductForm.discountPrice) : Math.round(cPrice * 1.35),
+        discountPrice: newProductForm.discountPrice ? Number(newProductForm.discountPrice) : 0,
         sourcePrice: sPrice,
+        deliveryChargeIncluded: 0,
         profitMargin: margin,
         category: newProductForm.category,
         stock: Number(newProductForm.stock) || 10,
@@ -319,6 +321,7 @@ const AdminProducts = () => {
     setEditTitle(p.title);
     setEditPrice(p.price || 0);
     setEditSourcePrice(p.sourcePrice || 0);
+    setEditDeliveryCharge(p.deliveryChargeIncluded ?? 0);
     setEditStock(p.stock || 0);
     setEditCategory(p.category || 'Electronics');
     setEditModalOpen(true);
@@ -332,16 +335,17 @@ const AdminProducts = () => {
       setSavingProduct(true);
       const sPrice = Number(editSourcePrice) || 0;
       const cPrice = Number(editPrice) || 0;
+      const dCharge = Number(editDeliveryCharge) || 0;
       const margin = Math.max(0, cPrice - sPrice);
 
       const res = await api.put(`/products/${selectedProduct._id}`, {
         title: editTitle || selectedProduct.title,
         price: cPrice,
         sourcePrice: sPrice,
+        deliveryChargeIncluded: dCharge,
         stock: Number(editStock) || 0,
         category: editCategory,
         profitMargin: margin,
-        discountPrice: Math.round(cPrice * 1.35),
       });
 
       if (res.data?.success) {
@@ -603,24 +607,39 @@ const AdminProducts = () => {
                     </h4>
 
                     {/* Price Breakdown */}
-                    <div className="bg-slate-50 rounded-xl p-2.5 border border-slate-100 space-y-1">
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className="text-slate-400 font-medium">CSV Cost:</span>
-                        <span className="font-mono font-bold text-slate-700">
-                          {(p.sourcePrice || p.costPrice || 0)?.toLocaleString('en-IN')}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="text-slate-700 font-bold">Selling Price:</span>
-                        <span className="font-mono font-black text-slate-900">
-                          {p.price?.toLocaleString('en-IN')}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between text-[10px] text-emerald-600 font-bold pt-0.5 border-t border-slate-200/60">
-                        <span>Margin (+30% + 30):</span>
-                        <span>+{(p.profitMargin || 0)?.toLocaleString('en-IN')}</span>
-                      </div>
-                    </div>
+                    {(() => {
+                      const cost = Number(p.sourcePrice || p.costPrice || 0);
+                      const delivery = Number(p.deliveryChargeIncluded ?? 0);
+                      const sell = Number(p.price || 0);
+                      const margin = Number(p.profitMargin ?? Math.max(0, sell - cost));
+                      const marginPct = cost > 0 ? Math.round(((sell - cost - delivery) / cost) * 100) : 0;
+                      return (
+                        <div className="bg-slate-50 rounded-xl p-2.5 border border-slate-100 space-y-1">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="text-slate-400 font-medium">CSV Cost:</span>
+                            <span className="font-mono font-bold text-slate-700">
+                              ₹{cost.toLocaleString('en-IN')}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="text-slate-400 font-medium">Delivery Included:</span>
+                            <span className="font-mono font-bold text-slate-700">
+                              ₹{delivery.toLocaleString('en-IN')}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="text-slate-700 font-bold">Selling Price:</span>
+                            <span className="font-mono font-black text-slate-900">
+                              ₹{sell.toLocaleString('en-IN')}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between text-[10px] text-emerald-600 font-bold pt-0.5 border-t border-slate-200/60">
+                            <span>Margin (+{marginPct}% + ₹{delivery}):</span>
+                            <span>+₹{margin.toLocaleString('en-IN')}</span>
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
 
@@ -628,7 +647,7 @@ const AdminProducts = () => {
                 <div className="px-3.5 py-2.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-1.5">
                   <div className="flex items-center gap-1">
                     <Link
-                      to={`/product/${p._id}`}
+                      to={`/products/${p._id}`}
                       target="_blank"
                       className="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-white transition"
                       title="View Product Page"
@@ -1052,9 +1071,9 @@ const AdminProducts = () => {
                     />
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div className="space-y-1">
-                      <label className="text-xs font-bold text-slate-700 block">Wholesale Cost</label>
+                      <label className="text-xs font-bold text-slate-700 block">Wholesale Cost (₹)</label>
                       <input
                         type="number"
                         value={editSourcePrice}
@@ -1063,7 +1082,17 @@ const AdminProducts = () => {
                       />
                     </div>
                     <div className="space-y-1">
-                      <label className="text-xs font-bold text-slate-700 block">Selling Price</label>
+                      <label className="text-xs font-bold text-slate-700 block">Delivery Included (₹)</label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={editDeliveryCharge}
+                        onChange={(e) => setEditDeliveryCharge(e.target.value)}
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-bold text-slate-900 focus:bg-white focus:outline-none"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs font-bold text-slate-700 block">Selling Price (₹)</label>
                       <input
                         type="number"
                         value={editPrice}

@@ -9,6 +9,7 @@ const { generateInvoice } = require('../utils/invoiceGenerator');
 const { dispatchToDeoDap } = require('../utils/dropshipAutomator');
 const { mockOrders, mockProducts, mockUsers, mockTransactions, mockSettings } = require('../config/mockStore');
 const { createNotification } = require('./notificationController');
+const { validateAndComputeCoupon, redeemCoupon } = require('./couponController');
 
 // Helper to notify admin, vendors, and customer on order placement
 const dispatchOrderNotifications = async (order) => {
@@ -280,7 +281,7 @@ const autoDispatchDeoDapItems = async (order) => {
 // @access  Private (Customer)
 exports.initiateCheckout = async (req, res, next) => {
   try {
-    const { items, shippingAddress } = req.body;
+    const { items, shippingAddress, couponCode } = req.body;
 
     if (!items || items.length === 0) {
       return res.status(400).json({ success: false, message: 'Your cart is empty' });
@@ -290,7 +291,7 @@ exports.initiateCheckout = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'Please provide complete shipping address' });
     }
 
-    let totalAmount = 0;
+    let subtotal = 0;
     const validatedItems = [];
 
     for (const item of items) {
@@ -309,8 +310,8 @@ exports.initiateCheckout = async (req, res, next) => {
 
       const rawPrice = product.price || item.price || 0;
       const rawDiscount = product.discountPrice || item.discountPrice;
-      const itemPrice = rawDiscount && rawDiscount < rawPrice ? rawDiscount : rawPrice;
-      totalAmount += itemPrice * (item.quantity || 1);
+      const itemPrice = rawDiscount && rawDiscount > 0 && rawDiscount < rawPrice ? rawDiscount : rawPrice;
+      subtotal += itemPrice * (item.quantity || 1);
 
       const isDropship = product.isDropshipped || ['amazon', 'flipkart', 'meesho', 'deodap'].includes(product.sourcePlatform);
       const sPrice = product.sourcePrice || 0;
@@ -331,15 +332,32 @@ exports.initiateCheckout = async (req, res, next) => {
       });
     }
 
+    let couponDiscount = 0;
+    let appliedCouponCode = null;
+    if (couponCode) {
+      const couponCheck = await validateAndComputeCoupon(couponCode, subtotal, req.user?._id || null);
+      if (!couponCheck.valid) {
+        return res.status(couponCheck.status).json({ success: false, message: couponCheck.message });
+      }
+      couponDiscount = couponCheck.discount;
+      appliedCouponCode = couponCheck.coupon.code;
+    }
+
+    const totalAmount = Math.max(1, subtotal - couponDiscount);
+
     const receipt = `rcpt_order_${Date.now()}`;
     const { isMock, order } = await createRazorpayOrder(totalAmount, receipt, {
       customerId: req.user._id ? req.user._id.toString() : 'mock_customer',
       type: 'customer_checkout',
+      couponCode: appliedCouponCode || '',
     });
 
     res.status(200).json({
       success: true,
       order,
+      subtotal,
+      couponDiscount,
+      appliedCouponCode,
       totalAmount,
       validatedItems,
       isMock,
@@ -359,10 +377,18 @@ exports.verifyAndCreateOrder = async (req, res, next) => {
       items,
       shippingAddress,
       totalAmount,
+      couponCode,
       razorpayOrderId,
       razorpayPaymentId,
       razorpaySignature,
     } = req.body;
+
+    if (!verifyRazorpaySignature(razorpayOrderId, razorpayPaymentId, razorpaySignature)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Razorpay payment signature verification failed.',
+      });
+    }
 
     const invoiceNumber = `INV-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;
 
@@ -370,12 +396,26 @@ exports.verifyAndCreateOrder = async (req, res, next) => {
     const estDelivery = new Date(Date.now() + 3 * 86400000);
     const enrichedItems = await enrichItemsWithDropship(items, trackingNum);
 
+    const subtotal = enrichedItems.reduce((sum, i) => sum + Number(i.price || 0) * Number(i.quantity || 1), 0);
+    let couponDiscount = 0;
+    let appliedCouponCode = null;
+    if (couponCode) {
+      const couponCheck = await validateAndComputeCoupon(couponCode, subtotal, req.user?._id || null);
+      if (couponCheck.valid) {
+        couponDiscount = couponCheck.discount;
+        appliedCouponCode = couponCheck.coupon.code;
+      }
+    }
+    const finalTotal = subtotal > 0 ? Math.max(0, subtotal - couponDiscount) : Number(totalAmount || 0);
+
     if (mongoose.connection.readyState !== 1) {
       const order = {
         _id: `ord_${Date.now()}`,
         customer: req.user,
         items: enrichedItems,
-        totalAmount,
+        totalAmount: finalTotal,
+        couponCode: appliedCouponCode,
+        discountAmount: couponDiscount,
         paymentStatus: 'paid',
         paymentMethod: 'Razorpay',
         razorpayOrderId: razorpayOrderId || `order_mock_${Date.now()}`,
@@ -405,12 +445,13 @@ exports.verifyAndCreateOrder = async (req, res, next) => {
     const order = await Order.create({
       customer: req.user._id,
       items: enrichedItems,
-      totalAmount,
+      totalAmount: finalTotal,
       paymentStatus: 'paid',
       paymentMethod: 'Razorpay',
       razorpayOrderId,
       razorpayPaymentId,
       shippingAddress,
+      invoiceNumber,
       courierName: 'Delhivery Express Logistics',
       trackingNumber: trackingNum,
       estimatedDelivery: estDelivery,
@@ -418,7 +459,9 @@ exports.verifyAndCreateOrder = async (req, res, next) => {
         {
           status: 'Order Placed',
           title: 'Payment Confirmed & Order Placed',
-          description: 'Payment verified securely via Razorpay gateway.',
+          description: appliedCouponCode
+            ? `Payment verified securely via Razorpay gateway (Promo ${appliedCouponCode} saved ₹${couponDiscount}).`
+            : 'Payment verified securely via Razorpay gateway.',
           location: 'Central Order Processing Facility',
           timestamp: new Date(),
         },
@@ -431,6 +474,14 @@ exports.verifyAndCreateOrder = async (req, res, next) => {
         },
       ],
     });
+
+    if (appliedCouponCode) {
+      try {
+        await redeemCoupon(appliedCouponCode, req.user._id);
+      } catch (cErr) {
+        console.warn('Coupon redemption note:', cErr.message);
+      }
+    }
 
     try {
       const invoiceUrl = await generateInvoice(order);
@@ -462,7 +513,7 @@ exports.verifyAndCreateOrder = async (req, res, next) => {
 // @access  Private (Customer)
 exports.createCodOrWalletOrder = async (req, res, next) => {
   try {
-    const { items, shippingAddress, totalAmount, paymentMethod = 'Cash on Delivery' } = req.body;
+    const { items, shippingAddress, totalAmount, couponCode, paymentMethod = 'Cash on Delivery' } = req.body;
 
     if (!items || items.length === 0) {
       return res.status(400).json({ success: false, message: 'Your cart is empty' });
@@ -478,13 +529,26 @@ exports.createCodOrWalletOrder = async (req, res, next) => {
     const estDelivery = new Date(Date.now() + 3 * 86400000);
     const enrichedItems = await enrichItemsWithDropship(items, trackingNum);
 
+    const subtotal = enrichedItems.reduce((sum, i) => sum + Number(i.price || 0) * Number(i.quantity || 1), 0);
+    let couponDiscount = 0;
+    let appliedCouponCode = null;
+    if (couponCode) {
+      const couponCheck = await validateAndComputeCoupon(couponCode, subtotal, req.user?._id || req.user?.id || null);
+      if (!couponCheck.valid) {
+        return res.status(couponCheck.status).json({ success: false, message: couponCheck.message });
+      }
+      couponDiscount = couponCheck.discount;
+      appliedCouponCode = couponCheck.coupon.code;
+    }
+    const finalTotal = subtotal > 0 ? Math.max(0, subtotal - couponDiscount) + codFee : Number(totalAmount || 0);
+
     const trackingTimeline = [
       {
         status: 'Order Placed',
         title: paymentMethod === 'Wallet' ? 'Paid via Wallet' : 'Order Placed (Cash on Delivery)',
         description: paymentMethod === 'Wallet' 
-          ? '₹' + totalAmount + ' deducted from your SR Marketplace Wallet. Order confirmed.'
-          : 'Cash on delivery payment of ₹' + totalAmount + ' (includes ₹25 handling fee) will be collected at doorstep during delivery.',
+          ? '₹' + finalTotal + ' deducted from your SR Marketplace Wallet. Order confirmed.'
+          : 'Cash on delivery payment of ₹' + finalTotal + ' (includes ₹25 handling fee) will be collected at doorstep during delivery.',
         location: 'Central Order Processing Facility',
         timestamp: new Date(),
       },
@@ -501,10 +565,10 @@ exports.createCodOrWalletOrder = async (req, res, next) => {
       if (paymentMethod === 'Wallet') {
         const user = mockUsers.find((u) => u._id === req.user.id || u._id === req.user._id);
         if (user) {
-          if ((user.walletBalance || 0) < totalAmount) {
+          if ((user.walletBalance || 0) < finalTotal) {
             return res.status(400).json({ success: false, message: 'Insufficient wallet balance' });
           }
-          user.walletBalance -= totalAmount;
+          user.walletBalance -= finalTotal;
         }
       }
 
@@ -512,7 +576,9 @@ exports.createCodOrWalletOrder = async (req, res, next) => {
         _id: `ord_${Date.now()}`,
         customer: req.user,
         items: enrichedItems,
-        totalAmount,
+        totalAmount: finalTotal,
+        couponCode: appliedCouponCode,
+        discountAmount: couponDiscount,
         codFee,
         paymentStatus: paymentMethod === 'Wallet' ? 'paid' : 'pending',
         paymentMethod,
@@ -538,17 +604,17 @@ exports.createCodOrWalletOrder = async (req, res, next) => {
     // Live MongoDB Branch
     if (paymentMethod === 'Wallet') {
       const user = await User.findById(req.user._id || req.user.id);
-      if (!user || (user.walletBalance || 0) < totalAmount) {
+      if (!user || (user.walletBalance || 0) < finalTotal) {
         return res.status(400).json({ success: false, message: 'Insufficient wallet balance' });
       }
 
-      user.walletBalance -= totalAmount;
+      user.walletBalance -= finalTotal;
       await user.save();
 
       await WalletTransaction.create({
         vendor: user._id,
         type: 'order_payment',
-        amount: totalAmount,
+        amount: finalTotal,
         description: `Paid for order items (Order #${invoiceNumber})`,
         referenceId: invoiceNumber,
         status: 'completed',
@@ -568,7 +634,7 @@ exports.createCodOrWalletOrder = async (req, res, next) => {
     const order = await Order.create({
       customer: req.user._id || req.user.id,
       items: enrichedItems,
-      totalAmount,
+      totalAmount: finalTotal,
       codFee,
       paymentStatus: paymentMethod === 'Wallet' ? 'paid' : 'pending',
       paymentMethod,
@@ -579,6 +645,14 @@ exports.createCodOrWalletOrder = async (req, res, next) => {
       estimatedDelivery: estDelivery,
       trackingTimeline,
     });
+
+    if (appliedCouponCode) {
+      try {
+        await redeemCoupon(appliedCouponCode, req.user._id || req.user.id);
+      } catch (cErr) {
+        console.warn('Coupon redemption note:', cErr.message);
+      }
+    }
 
     try {
       const invoiceUrl = await generateInvoice(order);
@@ -839,8 +913,41 @@ exports.updateVendorDeliveryStatus = async (req, res, next) => {
     }
 
     item.deliveryStatus = status;
-    if (trackingNumber) item.trackingNumber = trackingNumber;
-    if (req.body.courierName) item.courierName = req.body.courierName;
+    if (trackingNumber) {
+      item.trackingNumber = trackingNumber;
+      order.trackingNumber = trackingNumber;
+    }
+    if (req.body.courierName) {
+      item.courierName = req.body.courierName;
+      order.courierName = req.body.courierName;
+    }
+
+    // Sync order-level delivery status & push real-time tracking timeline event
+    if (Array.isArray(order.trackingTimeline)) {
+      const statusDescriptions = {
+        Confirmed: `Merchant confirmed order for "${item.title}".`,
+        Packed: `Package containing "${item.title}" has been packed and labeled.`,
+        Shipped: `Dispatched via ${item.courierName || order.courierName || 'Courier'}${item.trackingNumber ? ` (AWB: ${item.trackingNumber})` : ''}.`,
+        'Out for Delivery': `Delivery agent is out for delivery with "${item.title}".`,
+        Delivered: `Package containing "${item.title}" was delivered to customer.`,
+        Cancelled: `Item "${item.title}" was cancelled.`,
+      };
+      order.trackingTimeline.push({
+        status,
+        title: `Order ${status}`,
+        description: statusDescriptions[status] || `Status updated to ${status}`,
+        location: item.courierName || 'Merchant Logistics Hub',
+        timestamp: new Date(),
+      });
+    }
+
+    if (order.items.every((i) => i.deliveryStatus === status)) {
+      order.deliveryStatus = status;
+    } else if (status === 'Delivered' && order.items.every((i) => i.deliveryStatus === 'Delivered')) {
+      order.deliveryStatus = 'Delivered';
+    } else if (status === 'Shipped' && order.deliveryStatus === 'Processing') {
+      order.deliveryStatus = 'Shipped';
+    }
 
     if (status === 'Delivered' && !item.vendorSettled) {
       item.deliveredAt = new Date();

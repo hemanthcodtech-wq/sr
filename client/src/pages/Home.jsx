@@ -258,19 +258,19 @@ const Home = () => {
     ].filter((sec) => sec.items.length > 0);
   }, [products]);
 
-  const gridColsClass = 'grid grid-cols-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-1.5 sm:gap-3 pt-0.5';
+  const gridColsClass = 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2 sm:gap-3 pt-0.5';
 
   const renderProductCard = (product) => (
     <div
       key={product._id}
-      className="bg-white rounded-lg sm:rounded-xl border border-slate-200/90 shadow-2xs hover:shadow-md transition-all duration-200 p-1.5 sm:p-2.5 flex flex-col justify-between group relative"
+      className="bg-white rounded-xl sm:rounded-2xl shadow-xs hover:shadow-lg transition-all duration-200 overflow-hidden flex flex-col justify-between group relative"
     >
-      <div className="w-full h-20 sm:h-28 md:h-36 overflow-hidden rounded-md bg-[#f8fafc] flex items-center justify-center p-1 relative mb-1 sm:mb-1.5">
-        <Link to={`/products/${product._id}`} className="w-full h-full flex items-center justify-center">
+      <div className="w-full aspect-[4/3] overflow-hidden bg-slate-100 relative">
+        <Link to={`/products/${product._id}`} className="w-full h-full block">
           <img
             src={product.image}
             alt={product.title}
-            className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300 filter drop-shadow-xs"
+            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
             loading="lazy"
             onError={(e) => {
               e.currentTarget.onerror = null;
@@ -280,81 +280,82 @@ const Home = () => {
         </Link>
 
         {product.discountPercent > 0 && (
-          <span className="absolute top-0.5 left-0.5 bg-[#e11d48] text-white text-[6.5px] sm:text-[8px] font-black px-1 py-0.2 rounded shadow-2xs leading-none">
+          <span className="absolute top-1.5 left-1.5 bg-[#e11d48] text-white text-[7.5px] sm:text-[9px] font-black px-1.5 py-0.5 rounded shadow-xs leading-none">
             {product.discountPercent}% OFF
           </span>
         )}
       </div>
 
-      <div className="space-y-0.5 sm:space-y-1 mb-1 sm:mb-1.5 flex-1 flex flex-col justify-between">
-        {product.category && (
-          <span className="text-[7.5px] sm:text-[9px] font-bold uppercase tracking-wide text-slate-400 truncate">
-            {product.category}
-          </span>
-        )}
-
-        <Link
-          to={`/products/${product._id}`}
-          className="text-[10.5px] sm:text-sm font-semibold text-slate-800 hover:text-[#0f8a48] line-clamp-2 transition block leading-tight h-[28px] sm:h-[38px] overflow-hidden"
-          title={product.title}
-        >
-          {product.title}
-        </Link>
-
-        <div className="flex items-center justify-between gap-0.5 pt-0.5">
-          <div className="flex items-baseline gap-1">
-            <span className="text-xs sm:text-base font-extrabold text-slate-900 leading-none">
-              ₹{product.discountPrice.toLocaleString('en-IN')}
+      <div className="p-2 sm:p-2.5 flex-1 flex flex-col justify-between gap-1">
+        <div className="space-y-0.5 flex-1 flex flex-col justify-between">
+          {product.category && (
+            <span className="text-[8px] sm:text-[9px] font-bold uppercase tracking-wide text-slate-400 truncate">
+              {product.category}
             </span>
-            {product.hasDiscount && (
-              <span className="text-[9px] sm:text-xs text-slate-400 line-through font-medium hidden sm:inline">
-                ₹{product.price.toLocaleString('en-IN')}
+          )}
+
+          <Link
+            to={`/products/${product._id}`}
+            className="text-[11px] sm:text-xs md:text-sm font-semibold text-slate-800 hover:text-[#0f8a48] line-clamp-2 transition block leading-snug h-[30px] sm:h-[34px] overflow-hidden"
+            title={product.title}
+          >
+            {product.title}
+          </Link>
+
+          <div className="flex items-center justify-between gap-0.5 pt-0.5">
+            <div className="flex items-baseline gap-1">
+              <span className="text-xs sm:text-base font-extrabold text-slate-900 leading-none">
+                ₹{product.discountPrice.toLocaleString('en-IN')}
+              </span>
+              {product.hasDiscount && (
+                <span className="text-[9px] sm:text-xs text-slate-400 line-through font-medium hidden sm:inline">
+                  ₹{product.price.toLocaleString('en-IN')}
+                </span>
+              )}
+            </div>
+            {product.rating > 0 && (
+              <span className="inline-flex items-center gap-0.5 bg-[#0f8a48] text-white text-[8px] sm:text-[10px] font-bold px-1 sm:px-1.5 py-0.5 rounded flex-shrink-0 leading-none">
+                <span>★</span>
+                <span>{product.rating}</span>
+                {product.reviews > 0 && (
+                  <span className="hidden sm:inline opacity-90">({product.reviews})</span>
+                )}
               </span>
             )}
           </div>
-          {product.rating > 0 && (
-            <span className="inline-flex items-center gap-0.5 bg-[#0f8a48] text-white text-[8px] sm:text-[10px] font-bold px-1 sm:px-1.5 py-0.5 rounded flex-shrink-0 leading-none">
-              <span>★</span>
-              <span>{product.rating}</span>
-              {product.reviews > 0 && (
-                <span className="hidden sm:inline opacity-90">({product.reviews})</span>
-              )}
+
+          <div className="flex items-center justify-between text-[8px] sm:text-[10px] pt-0.5 leading-none gap-1">
+            <span
+              className={`font-bold px-1 sm:px-1.5 py-0.5 rounded ${
+                product.stock > 0
+                  ? 'text-emerald-700 bg-emerald-50'
+                  : 'text-rose-700 bg-rose-50'
+              }`}
+            >
+              {product.stock > 0 ? `In Stock (${product.stock})` : 'Out of Stock'}
             </span>
-          )}
+            {product.vendorName && (
+              <span className="text-slate-400 truncate max-w-[45%] hidden sm:inline">
+                {product.vendorName}
+              </span>
+            )}
+          </div>
         </div>
 
-        <div className="flex items-center justify-between text-[8px] sm:text-[10px] pt-0.5 leading-none gap-1">
-          <span
-            className={`font-bold px-1 sm:px-1.5 py-0.5 rounded ${
-              product.stock > 0
-                ? 'text-emerald-700 bg-emerald-50'
-                : 'text-rose-700 bg-rose-50'
-            }`}
-          >
-            {product.stock > 0 ? `In Stock (${product.stock})` : 'Out of Stock'}
-          </span>
-          {product.vendorName && (
-            <span className="text-slate-400 truncate max-w-[45%] hidden sm:inline">
-              {product.vendorName}
-            </span>
-          )}
-        </div>
+        <button
+          type="button"
+          onClick={() => handleQuickAdd(product)}
+          disabled={product.stock === 0}
+          className={`w-full h-8 sm:h-9 rounded-lg text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition shadow-2xs ${
+            product.stock === 0
+              ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
+              : 'bg-[#0f8a48] hover:bg-[#0c723b] active:scale-95 text-white cursor-pointer'
+          }`}
+        >
+          <ShoppingCart className="w-3.5 h-3.5 flex-shrink-0" />
+          <span>{product.stock === 0 ? 'Out of Stock' : 'Add to Cart'}</span>
+        </button>
       </div>
-
-      <button
-        type="button"
-        onClick={() => handleQuickAdd(product)}
-        disabled={product.stock === 0}
-        className={`w-full h-7 sm:h-9 rounded-md text-[10px] sm:text-sm font-bold flex items-center justify-center gap-1 transition shadow-2xs mt-0.5 ${
-          product.stock === 0
-            ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
-            : 'bg-[#0f8a48] hover:bg-[#0c723b] active:scale-95 text-white cursor-pointer'
-        }`}
-      >
-        <ShoppingCart className="w-3 h-3 sm:w-3.5 sm:h-3.5 flex-shrink-0" />
-        <span className="sm:hidden">{product.stock === 0 ? 'Sold Out' : 'Add'}</span>
-        <span className="hidden sm:inline">{product.stock === 0 ? 'Out of Stock' : 'Add to Cart'}</span>
-      </button>
     </div>
   );
 
@@ -763,9 +764,9 @@ const Home = () => {
         </div>
 
         {/* Product Cards Grid:
-            3 per row on mobile, showing up to 6 products per category */}
+            2 per row on mobile, showing up to 6 products per category */}
         {loading ? (
-          <div className="grid grid-cols-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-1.5 sm:gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2 sm:gap-3">
             {[1, 2, 3, 4, 5, 6].map((n) => (
               <div key={n} className="h-44 sm:h-48 bg-slate-100 rounded-xl animate-pulse" />
             ))}

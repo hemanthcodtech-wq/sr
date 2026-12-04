@@ -209,16 +209,16 @@ const Products = () => {
           )}
         </aside>
 
-        {/* Products Grid: 3 items per row on mobile */}
+        {/* Products Grid: 2 items per row on mobile */}
         <div className="lg:col-span-3">
           {loading ? (
-            <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-4 xl:grid-cols-5 gap-1.5 sm:gap-2.5">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 xl:grid-cols-5 gap-2 sm:gap-2.5">
               {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((i) => (
-                <div key={i} className="h-32 sm:h-44 rounded-md sm:rounded-xl bg-slate-100 animate-pulse border border-slate-200/60" />
+                <div key={i} className="h-56 sm:h-64 rounded-xl bg-slate-100 animate-pulse" />
               ))}
             </div>
           ) : products.length > 0 ? (
-            <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-4 xl:grid-cols-5 gap-1.5 sm:gap-2.5">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 xl:grid-cols-5 gap-2 sm:gap-2.5">
               {products.map((product) => (
                 <ProductCard key={product._id} product={product} />
               ))}

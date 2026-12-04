@@ -9,11 +9,11 @@ const {
   toggleCouponStatus,
   deleteAdminCoupon,
 } = require('../controllers/couponController');
-const { protect, authorize } = require('../middleware/auth');
+const { protect, optionalProtect, authorize } = require('../middleware/auth');
 
 // Customer / Vendor Public & Protected Routes
 router.get('/my-coupons', protect, getMyCoupons);
-router.post('/validate', validateCoupon);
+router.post('/validate', optionalProtect, validateCoupon);
 router.get('/referral-stats', protect, getReferralStats);
 
 // Admin Coupon Generation & Management Routes

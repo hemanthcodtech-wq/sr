@@ -78,7 +78,27 @@ const authorize = (...roles) => {
   };
 };
 
+// Optional auth: attach req.user when a valid Bearer token is present, otherwise continue
+const optionalProtect = async (req, res, next) => {
+  if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
+    try {
+      const token = req.headers.authorization.split(' ')[1];
+      const decoded = jwt.verify(token, process.env.JWT_SECRET || 'secret');
+
+      if (mongoose.connection.readyState !== 1) {
+        req.user = mockUsers.find((u) => u._id === decoded.id) || null;
+      } else if (mongoose.Types.ObjectId.isValid(decoded.id)) {
+        req.user = await User.findById(decoded.id).populate('store');
+      }
+    } catch (_) {
+      req.user = null;
+    }
+  }
+  next();
+};
+
 module.exports = {
   protect,
+  optionalProtect,
   authorize,
 };

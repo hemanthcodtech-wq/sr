@@ -260,6 +260,5 @@ orderSchema.index({ 'items.vendor': 1, 'items.deliveryStatus': 1 });
 orderSchema.index({ 'items.vendor': 1, createdAt: -1 });
 orderSchema.index({ deliveryStatus: 1, createdAt: -1 });
 orderSchema.index({ customer: 1, createdAt: -1 });
-orderSchema.index({ invoiceNumber: 1 });
 
 module.exports = mongoose.model('Order', orderSchema);

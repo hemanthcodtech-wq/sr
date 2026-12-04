@@ -112,41 +112,9 @@ const Checkout = () => {
         setAppliedCoupon({ code: c.code, discount: c.discount, desc: c.description });
         setCouponCode(c.code);
         success(`Coupon ${c.code} applied! ₹${c.discount} deducted.`);
-        return;
       }
     } catch (err) {
-      // Local fallback
-    }
-
-    if (code === 'REF200' || code.startsWith('REF200-') || code.startsWith('CUST-') || code.startsWith('WELCOME')) {
-      const disc = Math.min(200, cartTotal);
-      setCouponDiscount(disc);
-      setAppliedCoupon({ code: code, discount: disc, desc: '₹200 Referral Shopping Reward' });
-      setCouponCode(code);
-      success(`Referral Coupon ${code} applied! ₹${disc} deducted.`);
-    } else if (code === 'TWO15') {
-      if (cartTotal < 20000) {
-        error('Coupon TWO15 requires a minimum cart value of ₹20,000');
-        return;
-      }
-      setCouponDiscount(1500);
-      setAppliedCoupon({ code: 'TWO15', discount: 1500, desc: '₹1,500 Special Savings' });
-      setCouponCode(code);
-      success('Promo TWO15 applied! ₹1,500 deducted.');
-    } else if (code === 'DASARA20') {
-      const disc = Math.min(1000, cartTotal);
-      setCouponDiscount(disc);
-      setAppliedCoupon({ code: 'DASARA20', discount: disc, desc: 'Festive ₹1,000 Discount' });
-      setCouponCode(code);
-      success('Promo DASARA20 applied! ₹1,000 deducted.');
-    } else if (code === 'AMEZON10') {
-      const disc = Math.round((cartTotal * 10) / 100);
-      setCouponDiscount(disc);
-      setAppliedCoupon({ code: 'AMEZON10', discount: disc, desc: '10% Instant Marketplace Discount' });
-      setCouponCode(code);
-      success('Promo AMEZON10 applied! 10% deducted.');
-    } else {
-      error('Invalid promo code. Try REF200, WELCOME100, DASARA20, or AMEZON10');
+      error(err.response?.data?.message || 'Invalid or expired promo code.');
     }
   };
 
@@ -270,6 +238,7 @@ const Checkout = () => {
       const res = await api.post('/orders/initiate-checkout', {
         items: orderItemsPayload,
         shippingAddress,
+        couponCode: appliedCoupon?.code || null,
       });
 
       if (!res.data.success) {
@@ -281,11 +250,11 @@ const Checkout = () => {
       if (!isMock && window.Razorpay && razorpayKeyId && !razorpayKeyId.includes('placeholder')) {
         const options = {
           key: razorpayKeyId,
-          amount: Math.round(finalPayable * 100),
+          amount: order.amount || Math.round(totalAmount * 100),
           currency: 'INR',
-          name: 'Amezon.online Marketplace',
+          name: 'Sri Venkateswara India',
           description: `Checkout for ${cartItems.length} items`,
-          image: '/favicon.svg',
+          image: '/logo.png',
           order_id: order.id,
           prefill: {
             name: shippingAddress.fullName,
@@ -299,7 +268,7 @@ const Checkout = () => {
             await finalizeOrder({
               items: validatedItems,
               shippingAddress,
-              totalAmount: finalPayable,
+              totalAmount,
               razorpayOrderId: response.razorpay_order_id,
               razorpayPaymentId: response.razorpay_payment_id,
               razorpaySignature: response.razorpay_signature,

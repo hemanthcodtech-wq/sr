@@ -114,9 +114,18 @@ exports.uploadDeoDapCsvController = async (req, res, next) => {
       storeId = null,
     } = req.body;
 
+    const parsedMargin =
+      profitMarginPercent !== undefined && profitMarginPercent !== '' && !Number.isNaN(Number(profitMarginPercent))
+        ? Number(profitMarginPercent)
+        : 30;
+    const parsedDelivery =
+      deliveryCharge !== undefined && deliveryCharge !== '' && !Number.isNaN(Number(deliveryCharge))
+        ? Number(deliveryCharge)
+        : 30;
+
     const result = await deodapCsvService.importDeoDapCSV(csvContent, {
-      profitMarginPercent: Number(profitMarginPercent) || 30,
-      deliveryCharge: Number(deliveryCharge) !== undefined ? Number(deliveryCharge) : 30,
+      profitMarginPercent: parsedMargin,
+      deliveryCharge: parsedDelivery,
       defaultStock: Number(defaultStock) || 25,
       updateExisting: updateExisting === 'false' || updateExisting === false ? false : true,
       adminUser: req.user,

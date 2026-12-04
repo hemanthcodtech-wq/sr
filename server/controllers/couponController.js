@@ -67,7 +67,7 @@ exports.getMyCoupons = async (req, res, next) => {
       // Find:
       // 1. Referral coupons awarded directly to this user (assignedTo: userId)
       // 2. Public coupons created by Admin (assignedTo: null)
-      availableCoupons = await Coupon.find({
+      const rawCoupons = await Coupon.find({
         $or: [
           { assignedTo: userId, isUsed: false },
           { assignedTo: null, isUsed: false },
@@ -78,6 +78,10 @@ exports.getMyCoupons = async (req, res, next) => {
         .populate('referredUser', 'name email')
         .sort({ isReferralReward: -1, createdAt: -1 })
         .lean();
+
+      availableCoupons = rawCoupons.filter(
+        (c) => !c.usageLimit || (c.timesUsed || 0) < c.usageLimit
+      );
     } else {
       // Mock mode fallback: only return public starter coupons
       availableCoupons = STARTER_ADMIN_COUPONS.map((c, i) => ({
@@ -97,79 +101,106 @@ exports.getMyCoupons = async (req, res, next) => {
   }
 };
 
+// Shared server-side coupon validation & discount calculation helper
+const validateAndComputeCoupon = async (code, cartTotal = 0, userId = null) => {
+  const cleanCode = String(code || '').trim().toUpperCase();
+  if (!cleanCode) {
+    return { valid: false, status: 400, message: 'Please enter a coupon code' };
+  }
+
+  let coupon = null;
+  if (mongoose.connection.readyState === 1) {
+    coupon = await Coupon.findOne({ code: cleanCode });
+  } else {
+    coupon = STARTER_ADMIN_COUPONS.find((c) => c.code === cleanCode);
+  }
+
+  if (!coupon) {
+    return { valid: false, status: 404, message: `Coupon code "${cleanCode}" does not exist.` };
+  }
+
+  if (coupon.isActive === false) {
+    return { valid: false, status: 400, message: `Coupon "${cleanCode}" is currently inactive.` };
+  }
+
+  if (coupon.expiresAt && new Date(coupon.expiresAt) < new Date()) {
+    return { valid: false, status: 400, message: `Coupon "${cleanCode}" has expired.` };
+  }
+
+  if (coupon.isUsed || (coupon.usageLimit && (coupon.timesUsed || 0) >= coupon.usageLimit)) {
+    return { valid: false, status: 400, message: `Coupon "${cleanCode}" has already been redeemed.` };
+  }
+
+  if (coupon.assignedTo) {
+    if (!userId || coupon.assignedTo.toString() !== userId.toString()) {
+      return {
+        valid: false,
+        status: 403,
+        message: 'This coupon was earned by another user and cannot be applied to your account.',
+      };
+    }
+  }
+
+  if (cartTotal < (coupon.minOrderAmount || 0)) {
+    return {
+      valid: false,
+      status: 400,
+      message: `Coupon "${cleanCode}" requires a minimum cart value of ₹${coupon.minOrderAmount.toLocaleString('en-IN')}`,
+    };
+  }
+
+  let discount = 0;
+  if (coupon.discountType === 'percent') {
+    discount = Math.round((cartTotal * coupon.discountAmount) / 100);
+    if (coupon.maxDiscountAmount && discount > coupon.maxDiscountAmount) {
+      discount = coupon.maxDiscountAmount;
+    }
+  } else {
+    discount = Math.min(coupon.discountAmount, cartTotal);
+  }
+
+  return { valid: true, coupon, discount };
+};
+
+// Shared helper to mark a coupon redeemed when an order succeeds
+const redeemCoupon = async (code, userId = null) => {
+  if (!code || mongoose.connection.readyState !== 1) return;
+  const cleanCode = String(code).trim().toUpperCase();
+  const coupon = await Coupon.findOne({ code: cleanCode });
+  if (!coupon) return;
+
+  coupon.timesUsed = (coupon.timesUsed || 0) + 1;
+  if (
+    coupon.isReferralReward ||
+    coupon.assignedTo ||
+    (coupon.usageLimit && coupon.timesUsed >= coupon.usageLimit)
+  ) {
+    coupon.isUsed = true;
+    coupon.usedBy = userId || null;
+    coupon.usedAt = new Date();
+  }
+  await coupon.save();
+};
+
+exports.validateAndComputeCoupon = validateAndComputeCoupon;
+exports.redeemCoupon = redeemCoupon;
+
 // @desc    Validate coupon code against cart value
 // @route   POST /api/coupons/validate
-// @access  Public (or Private)
+// @access  Public (with optionalProtect for ownership verification)
 exports.validateCoupon = async (req, res, next) => {
   try {
     const { code, cartTotal = 0 } = req.body;
-    if (!code) {
-      return res.status(400).json({ success: false, message: 'Please enter a coupon code' });
-    }
+    const result = await validateAndComputeCoupon(code, Number(cartTotal) || 0, req.user?._id || null);
 
-    const cleanCode = code.trim().toUpperCase();
-
-    let coupon = null;
-    if (mongoose.connection.readyState === 1) {
-      coupon = await Coupon.findOne({ code: cleanCode });
-    } else {
-      coupon = STARTER_ADMIN_COUPONS.find((c) => c.code === cleanCode);
-    }
-
-    if (!coupon) {
-      return res.status(404).json({
+    if (!result.valid) {
+      return res.status(result.status).json({
         success: false,
-        message: `Coupon code "${cleanCode}" does not exist.`,
+        message: result.message,
       });
     }
 
-    if (coupon.isActive === false) {
-      return res.status(400).json({
-        success: false,
-        message: `Coupon "${cleanCode}" is currently inactive.`,
-      });
-    }
-
-    if (coupon.expiresAt && new Date(coupon.expiresAt) < new Date()) {
-      return res.status(400).json({
-        success: false,
-        message: `Coupon "${cleanCode}" has expired.`,
-      });
-    }
-
-    if (coupon.isUsed) {
-      return res.status(400).json({
-        success: false,
-        message: `Coupon "${cleanCode}" has already been redeemed.`,
-      });
-    }
-
-    // If coupon is assigned to a specific customer, verify ownership if authenticated
-    if (coupon.assignedTo && req.user && coupon.assignedTo.toString() !== req.user._id.toString()) {
-      return res.status(403).json({
-        success: false,
-        message: `This coupon was earned by another user and cannot be applied to your account.`,
-      });
-    }
-
-    // Minimum cart value check
-    if (cartTotal < (coupon.minOrderAmount || 0)) {
-      return res.status(400).json({
-        success: false,
-        message: `Coupon "${cleanCode}" requires a minimum cart value of ₹${coupon.minOrderAmount.toLocaleString('en-IN')}`,
-      });
-    }
-
-    // Calculate discount amount
-    let discount = 0;
-    if (coupon.discountType === 'percent') {
-      discount = Math.round((cartTotal * coupon.discountAmount) / 100);
-      if (coupon.maxDiscountAmount && discount > coupon.maxDiscountAmount) {
-        discount = coupon.maxDiscountAmount;
-      }
-    } else {
-      discount = Math.min(coupon.discountAmount, cartTotal);
-    }
+    const { coupon, discount } = result;
 
     res.status(200).json({
       success: true,

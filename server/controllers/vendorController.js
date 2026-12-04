@@ -194,12 +194,28 @@ exports.submitMerchantApplication = async (req, res, next) => {
       store = await Store.create(storePayload);
     }
 
-    await User.findByIdAndUpdate(req.user._id, {
+    const userUpdate = {
       role: 'vendor',
       store: store._id,
       name: ownerName || req.user.name,
       phone: phone || req.user.phone,
-    });
+    };
+
+    if (!req.user.referralCode) {
+      userUpdate.referralCode = `VEND-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+    }
+
+    if (referralCode && referralCode.trim() && !req.user.referredBy) {
+      const refUser = await User.findOne({
+        referralCode: referralCode.trim().toUpperCase(),
+        _id: { $ne: req.user._id },
+      });
+      if (refUser) {
+        userUpdate.referredBy = refUser._id;
+      }
+    }
+
+    await User.findByIdAndUpdate(req.user._id, userUpdate);
 
     res.status(200).json({
       success: true,
@@ -355,6 +371,14 @@ exports.initiateEnrollmentPayment = async (req, res, next) => {
 exports.verifyEnrollmentPayment = async (req, res, next) => {
   try {
     const { razorpayOrderId, razorpayPaymentId, razorpaySignature, planId } = req.body;
+
+    if (!verifyRazorpaySignature(razorpayOrderId, razorpayPaymentId, razorpaySignature)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Razorpay payment signature verification failed.',
+      });
+    }
+
     const settings = await getSetting();
 
     let plan = null;
@@ -1305,9 +1329,14 @@ exports.getVendorAnalytics = async (req, res, next) => {
     const commissionPercent = settings?.commissionRatePercent || 10;
     const myEarnings = Math.round(totalSales * ((100 - commissionPercent) / 100));
 
-    // Get live vendor referrals count
+    // Get live vendor referrals & actual credited referral bonus from WalletTransaction
     const referrals = await User.find({ referredBy: vendorId }).select('name email createdAt');
-    const referralBonusEarned = referrals.length * (settings?.referralBonusAmount || 200);
+    const referralTxs = await WalletTransaction.find({
+      vendor: vendorId,
+      type: 'referral_bonus',
+      status: 'completed',
+    }).lean();
+    const referralBonusEarned = referralTxs.reduce((sum, tx) => sum + Number(tx.amount || 0), 0);
 
     const weeklyChart = Object.values(daysMap);
 
@@ -1327,7 +1356,7 @@ exports.getVendorAnalytics = async (req, res, next) => {
         shippedCount,
         totalReferrals: referrals.length,
         referralBonusEarned,
-        referralBonusPerStore: settings?.referralBonusAmount || 200,
+        referralBonusPerStore: settings?.referralBonusAmount || 500,
         weeklyChart,
         recentOrders,
       },
@@ -1361,7 +1390,14 @@ exports.getDropshipPromotions = async (req, res, next) => {
       );
     }
 
-    const clientUrl = process.env.CLIENT_URL || 'http://localhost:5173';
+    const clientUrl = (
+      req.headers.origin ||
+      process.env.CLIENT_URL ||
+      'https://srivenkateswaraindia.com'
+    )
+      .split(',')[0]
+      .trim()
+      .replace(/\/+$/, '');
 
     const mapped = products.map((p) => {
       const sellingPrice = p.discountPrice && p.discountPrice < p.price ? p.discountPrice : p.price;

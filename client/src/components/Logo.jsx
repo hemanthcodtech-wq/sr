@@ -91,7 +91,7 @@ const Logo = ({
       className={`inline-flex flex-col items-center justify-center group select-none transition-all duration-200 ${
         targetLink ? 'cursor-pointer' : ''
       } ${className}`}
-      aria-label="SR Multi-Vendor Marketplace"
+      aria-label="Sri Venkateswara India - SR Multi-Vendor Marketplace"
     >
       <div
         className={`relative flex items-center justify-center transition-transform duration-200 ${
@@ -100,7 +100,7 @@ const Logo = ({
       >
         <img
           src="/logo.png"
-          alt="SR Logo"
+          alt="Sri Venkateswara India Logo"
           className={`${currentSize.imgH} w-auto object-contain filter drop-shadow-[0_2px_12px_rgba(245,158,11,0.55)] brightness-105`}
           loading="eager"
         />

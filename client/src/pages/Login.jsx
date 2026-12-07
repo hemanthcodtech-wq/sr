@@ -261,16 +261,6 @@ const Login = () => {
                     Auto Fill
                   </button>
                 </div>
-                <div className="flex items-center justify-between">
-                  <span>Admin: <strong className="font-mono">admin@amazon.com</strong></span>
-                  <button
-                    type="button"
-                    onClick={() => fillCredentials('admin@amazon.com', 'admin123')}
-                    className="text-[#0c2a5e] font-bold hover:underline cursor-pointer"
-                  >
-                    Auto Fill
-                  </button>
-                </div>
               </div>
             </details>
 

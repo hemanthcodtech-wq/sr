@@ -256,8 +256,8 @@ const Profile = () => {
   const handleShare = () => {
     if (navigator.share) {
       navigator.share({
-        title: 'Join Amezon.online Marketplace',
-        text: `Shop products with verified merchants on Amezon.online. Use my referral code: ${user?.referralCode || ''}`,
+        title: 'Join Sri Venkateswara India',
+        text: `Shop products with verified merchants on Sri Venkateswara India (srivenkateswaraindia.com). Use my referral code: ${user?.referralCode || ''}`,
         url: referralLink,
       }).catch(() => {});
     } else {

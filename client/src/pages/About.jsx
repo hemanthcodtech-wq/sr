@@ -354,7 +354,7 @@ const About = () => {
               </dt>
               <dd className="font-bold text-emerald-700 mt-0.5 text-xs sm:text-sm">
                 <Link to="/contact" className="hover:underline">
-                  support@amezon.online · +91 98765 43210 →
+                  support@srivenkateswaraindia.com · +91 98765 43210 →
                 </Link>
               </dd>
             </div>

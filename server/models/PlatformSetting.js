@@ -34,11 +34,11 @@ const platformSettingSchema = new mongoose.Schema(
     },
     platformName: {
       type: String,
-      default: 'Amezon.online Marketplace',
+      default: 'Sri Venkateswara India',
     },
     supportEmail: {
       type: String,
-      default: 'support@amezon.online',
+      default: 'support@srivenkateswaraindia.com',
     },
     currency: {
       type: String,

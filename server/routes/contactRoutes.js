@@ -37,8 +37,8 @@ router.post('/', async (req, res, next) => {
     try {
       await sendEmail({
         to: email.toLowerCase(),
-        subject: `We Received Your Inquiry: "${subject || 'General Inquiry'}" - Amezon.online`,
-        text: `Hello ${name},\n\nThank you for contacting Amezon.online. We received your message regarding "${subject}" and our team is reviewing it.\n\nBest regards,\nAmezon.online Support Team`,
+        subject: `We Received Your Inquiry: "${subject || 'General Inquiry'}" - Sri Venkateswara India`,
+        text: `Hello ${name},\n\nThank you for contacting Sri Venkateswara India (srivenkateswaraindia.com). We received your message regarding "${subject}" and our team is reviewing it.\n\nBest regards,\nSri Venkateswara India Support Team`,
         html: getContactConfirmationEmailTemplate({
           senderName: name,
           subject: subject || 'General Inquiry',

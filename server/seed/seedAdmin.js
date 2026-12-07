@@ -24,8 +24,8 @@ const seedData = async () => {
         referralBonusAmount: 500, // ₹500 fixed by admin for vendor referrals
         commissionRatePercent: 10, // 10% platform commission on orders
         minWithdrawalAmount: 500,
-        platformName: 'SR Multi-Vendor Marketplace',
-        supportEmail: 'support@srmarketplace.in',
+        platformName: 'Sri Venkateswara India',
+        supportEmail: 'support@srivenkateswaraindia.com',
       });
       console.log(' -> Platform settings initialized (Referral Bonus: ₹500, Commission: 10%)');
     }
@@ -86,25 +86,37 @@ const seedData = async () => {
       console.log(` -> Seeded ${createdPlans.length} subscription plans`);
     }
 
-    console.log('[Seed] Seeding Admin user with admin@amazon.com / admin123...');
-    let admin = await User.findOne({ email: 'admin@amazon.com' });
+    const adminEmail = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+    const adminPassword = process.env.ADMIN_PASSWORD;
+
+    if (!adminEmail || !adminPassword) {
+      throw new Error('ADMIN_EMAIL and ADMIN_PASSWORD must be set in server/.env before running seedAdmin.js');
+    }
+
+    console.log(`[Seed] Seeding Admin user (${adminEmail}) from .env...`);
+    let admin =
+      (await User.findOne({ email: adminEmail })) ||
+      (await User.findOne({ email: 'admin@amazon.com' })) ||
+      (await User.findOne({ role: 'admin' }));
+
     if (!admin) {
       admin = await User.create({
-        name: 'Amazon Administrator',
-        email: 'admin@amazon.com',
-        password: 'admin123',
+        name: 'Platform Administrator',
+        email: adminEmail,
+        password: adminPassword,
         role: 'admin',
         phone: '+91 98765 43210',
-        referralCode: 'ADMIN-AMAZON',
+        referralCode: 'ADMIN-SR',
         emailVerified: true,
       });
-      console.log(' -> Admin user created successfully: admin@amazon.com (Pass: admin123)');
+      console.log(` -> Admin user created successfully: ${adminEmail}`);
     } else {
-      admin.password = 'admin123';
+      admin.email = adminEmail;
+      admin.password = adminPassword;
       admin.role = 'admin';
       admin.emailVerified = true;
       await admin.save();
-      console.log(' -> Admin user updated: admin@amazon.com (Pass: admin123)');
+      console.log(` -> Admin user updated: ${adminEmail}`);
     }
 
     console.log('[Seed] Seeding Demo Vendors & Products...');
@@ -133,7 +145,7 @@ const seedData = async () => {
         email: 'techgear@vendor.com',
         logo: 'https://images.unsplash.com/photo-1544717305-2782549b5136?w=200&auto=format&fit=crop&q=80',
         banner: 'https://images.unsplash.com/photo-1550009158-9ebf69173e03?w=1200&auto=format&fit=crop&q=80',
-        activePlan: plans[1]._id,
+        activePlan: (plans[1] || plans[0])?._id,
         planExpiresAt: storeExpiresAt,
         bankDetails: {
           accountHolder: 'Arjun Mehta',
@@ -231,7 +243,7 @@ const seedData = async () => {
         email: 'urbanstyle@vendor.com',
         logo: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80',
         banner: 'https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=1200&auto=format&fit=crop&q=80',
-        activePlan: plans[2]._id,
+        activePlan: (plans[2] || plans[plans.length - 1])?._id,
         planExpiresAt: storeExpiresAt2,
         bankDetails: {
           accountHolder: 'Priya Sharma',

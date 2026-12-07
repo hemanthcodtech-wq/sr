@@ -284,11 +284,11 @@ const syncDeoDapCatalog = async ({ limit = 60, profitMarginPercent = 30, categor
 
   // 3. Ensure Admin User & Flagship Store in MongoDB
   let admin = await User.findOne({ role: 'admin' });
-  if (!admin) {
+  if (!admin && process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD) {
     admin = await User.create({
       name: 'Marketplace Admin',
-      email: 'admin@amazon.com',
-      password: 'admin123',
+      email: process.env.ADMIN_EMAIL.trim().toLowerCase(),
+      password: process.env.ADMIN_PASSWORD,
       role: 'admin',
       phone: '+91 98765 43210',
       emailVerified: true,

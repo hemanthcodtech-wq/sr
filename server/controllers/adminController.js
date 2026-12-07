@@ -294,7 +294,8 @@ exports.getAllVendors = async (req, res, next) => {
       return res.status(200).json({ success: true, count: vendors.length, vendors });
     }
 
-    const vendors = await User.find({ role: 'vendor', email: { $ne: 'admin@amazon.com' } })
+    const excludedAdminEmail = (process.env.ADMIN_EMAIL || 'admin@amazon.com').trim().toLowerCase();
+    const vendors = await User.find({ role: 'vendor', email: { $ne: excludedAdminEmail } })
       .populate({
         path: 'store',
         match: {

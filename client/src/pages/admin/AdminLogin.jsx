@@ -8,7 +8,6 @@ import {
   ArrowRight,
   ShieldCheck,
   RefreshCw,
-  Zap,
   CheckCircle2,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -68,12 +67,6 @@ const AdminLogin = () => {
     } finally {
       setLoading(false);
     }
-  };
-
-  const fillQuickAdmin = () => {
-    setEmail('admin@amazon.com');
-    setPassword('admin123');
-    setErrorMessage('');
   };
 
   return (
@@ -243,20 +236,6 @@ const AdminLogin = () => {
                 )}
               </button>
             </form>
-
-            {/* Quick Fill Credentials Helper */}
-            <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
-              <span className="text-slate-500 font-medium">Quick Test Access:</span>
-              <button
-                type="button"
-                id="admin-quick-fill-btn"
-                onClick={fillQuickAdmin}
-                className="px-3 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 font-bold transition cursor-pointer flex items-center gap-1.5 border border-amber-300/70"
-              >
-                <Zap className="w-3.5 h-3.5 text-amber-600" />
-                <span>Auto-Fill (admin@amazon.com)</span>
-              </button>
-            </div>
           </div>
         </div>
       </div>

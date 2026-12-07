@@ -179,7 +179,7 @@ const Footer = () => {
               </li>
               <li>
                 <Link to="/about" className="hover:text-emerald-400 flex items-center gap-1.5 transition">
-                  <ChevronRight className="w-3 h-3 text-emerald-500" /> About RS Marketplace
+                  <ChevronRight className="w-3 h-3 text-emerald-500" /> About Sri Venkateswara India
                 </Link>
               </li>
               <li>
@@ -204,7 +204,7 @@ const Footer = () => {
               </div>
               <div className="flex items-center gap-2.5">
                 <Mail className="w-4 h-4 text-emerald-400 flex-shrink-0" />
-                <span>support@rsmarketplace.online</span>
+                <span>support@srivenkateswaraindia.com</span>
               </div>
               <div className="pt-2 text-[11px] text-slate-500">
                 Operating Hours: Mon - Sat, 9:00 AM - 9:00 PM IST
@@ -219,7 +219,7 @@ const Footer = () => {
       <div className="border-t border-slate-800 bg-[#030b15] py-4 pb-28 md:pb-4 px-4 sm:px-6 lg:px-8">
         <div className="max-w-[1440px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] text-slate-400">
           <div>
-            © 2026 RS Multi-Vendor Marketplace • <strong className="text-amber-400">SHOP • SUPPORT • GROW</strong>. All Rights Reserved.
+            © 2026 Sri Venkateswara India (SR Multi-Vendor Marketplace) • <strong className="text-amber-400">SHOP • SUPPORT • GROW</strong>. All Rights Reserved.
           </div>
 
           {/* Payment Badges */}

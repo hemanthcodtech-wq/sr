@@ -4,6 +4,14 @@ const nodemailer = require('nodemailer');
  * Configure Nodemailer Transporter
  * Supports Gmail App Password (16 characters) or custom SMTP.
  */
+const BRAND_NAME = 'Sri Venkateswara India';
+const SITE_URL =
+  process.env.CLIENT_URL && !process.env.CLIENT_URL.includes('localhost')
+    ? process.env.CLIENT_URL.split(',')[0].trim().replace(/\/+$/, '')
+    : 'https://srivenkateswaraindia.com';
+const LOGO_URL = `${SITE_URL}/logo.png`;
+const SUPPORT_EMAIL = 'support@srivenkateswaraindia.com';
+
 const createTransporter = () => {
   const user = (process.env.EMAIL_USER || process.env.SMTP_USER || '').trim();
   const rawPass = process.env.EMAIL_PASS || process.env.SMTP_PASS || process.env.EMAIL_APP_PASSWORD || '';
@@ -52,7 +60,7 @@ const sendEmail = async ({ to, subject, html, text, attachments }) => {
     };
   }
 
-  const fromAddress = process.env.EMAIL_FROM || `"SR Marketplace" <${process.env.EMAIL_USER || 'support@srmarketplace.com'}>`;
+  const fromAddress = process.env.EMAIL_FROM || `"${BRAND_NAME}" <${process.env.EMAIL_USER || SUPPORT_EMAIL}>`;
 
   const mailOptions = {
     from: fromAddress,
@@ -142,10 +150,13 @@ const generateMembershipInvoiceHtml = ({
 <body>
   <div class="invoice-container">
     <div class="header-banner">
-      <div>
-        <h1 class="brand-title">SR <span class="brand-accent">Marketplace</span></h1>
-        <div class="sub-title">Official Tax &amp; Membership Invoice</div>
-        <div style="font-size: 11px; color: #93c5fd; margin-top: 4px;">SAC: 998313 (E-Commerce Platform Services) • GSTIN: 37AAECS9821K1ZN</div>
+      <div style="display: flex; align-items: center; gap: 14px;">
+        <img src="${LOGO_URL}" alt="${BRAND_NAME}" style="width: 56px; height: 56px; object-fit: contain; background: #ffffff; border-radius: 12px; padding: 4px;" />
+        <div>
+          <h1 class="brand-title">Sri Venkateswara <span class="brand-accent">India</span></h1>
+          <div class="sub-title">Official Tax &amp; Membership Invoice</div>
+          <div style="font-size: 11px; color: #93c5fd; margin-top: 4px;">SAC: 998313 (E-Commerce Platform Services) • srivenkateswaraindia.com</div>
+        </div>
       </div>
       <div style="text-align: right;">
         <span class="badge-paid">✓ PAID &amp; CONFIRMED</span>
@@ -165,9 +176,10 @@ const generateMembershipInvoiceHtml = ({
       </div>
       <div class="info-block" style="text-align: right;">
         <h4>Platform Issuer:</h4>
-        <p><strong>SR Marketplace Enterprise Portal</strong></p>
+        <p><strong>${BRAND_NAME}</strong></p>
         <p>Merchant Operations Division</p>
-        <p>Email: support@srmarketplace.com</p>
+        <p>Email: ${SUPPORT_EMAIL}</p>
+        <p>Website: srivenkateswaraindia.com</p>
         <p>Payment ID: <strong style="font-family: monospace;">${paymentId || 'RAZORPAY_VERIFIED'}</strong></p>
         <p style="font-size: 12px; color: #059669; font-weight: 700;">Status: Store Live &amp; Dashboard Active</p>
       </div>
@@ -225,8 +237,8 @@ const generateMembershipInvoiceHtml = ({
     </div>
 
     <div class="footer-note">
-      This is a digitally generated tax invoice authorized by SR Marketplace.<br/>
-      No physical signature required. For any billing queries, please write to support@srmarketplace.com.
+      This is a digitally generated tax invoice authorized by ${BRAND_NAME} (srivenkateswaraindia.com).<br/>
+      No physical signature required. For any billing queries, please write to ${SUPPORT_EMAIL}.
     </div>
   </div>
 </body>
@@ -244,17 +256,18 @@ const getOtpEmailTemplate = (otp, recipientEmail) => {
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Verify Your Email - SR Marketplace</title>
+    <title>Verify Your Email - ${BRAND_NAME}</title>
   </head>
   <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f1f5f9; margin: 0; padding: 32px 16px; color: #1e293b;">
     <div style="max-width: 580px; margin: 0 auto; background-color: #ffffff; border-radius: 20px; border: 1px solid #e2e8f0; overflow: hidden; box-shadow: 0 10px 25px -5px rgba(7, 29, 66, 0.08);">
       <!-- Header -->
-      <div style="background: linear-gradient(135deg, #071d42 0%, #0f3460 100%); padding: 32px; text-align: center;">
-        <h1 style="color: #ffffff; font-size: 28px; font-weight: 900; margin: 0; letter-spacing: -0.5px;">
-          SR <span style="color: #f59e0b;">Marketplace</span>
+      <div style="background: linear-gradient(135deg, #071d42 0%, #0f3460 100%); padding: 28px 32px; text-align: center;">
+        <img src="${LOGO_URL}" alt="${BRAND_NAME}" style="width: 56px; height: 56px; object-fit: contain; background: #ffffff; border-radius: 50%; padding: 5px; margin-bottom: 10px;" />
+        <h1 style="color: #ffffff; font-size: 24px; font-weight: 900; margin: 0; letter-spacing: -0.5px;">
+          Sri Venkateswara <span style="color: #f59e0b;">India</span>
         </h1>
-        <p style="color: #cbd5e1; font-size: 13px; font-weight: 500; margin: 8px 0 0 0; letter-spacing: 0.3px;">
-          Premium Multi-Vendor Commerce Platform
+        <p style="color: #cbd5e1; font-size: 12px; font-weight: 500; margin: 6px 0 0 0; letter-spacing: 0.3px;">
+          Multi-Vendor Online Marketplace • srivenkateswaraindia.com
         </p>
       </div>
 
@@ -265,7 +278,7 @@ const getOtpEmailTemplate = (otp, recipientEmail) => {
         </div>
         <h2 style="font-size: 22px; font-weight: 800; color: #0f172a; margin: 0 0 12px 0;">Verify Your Email Address</h2>
         <p style="font-size: 14px; line-height: 1.6; color: #475569; margin: 0 0 20px 0;">
-          Hello, we received a request to verify the email address <strong>${recipientEmail}</strong> for your SR Marketplace account.
+          Hello, we received a request to verify the email address <strong>${recipientEmail}</strong> for your ${BRAND_NAME} account.
         </p>
 
         <!-- OTP Code Box -->
@@ -287,15 +300,15 @@ const getOtpEmailTemplate = (otp, recipientEmail) => {
 
         <div style="border-top: 1px solid #f1f5f9; padding-top: 20px; margin-top: 24px;">
           <p style="font-size: 12px; color: #94a3b8; line-height: 1.5; margin: 0;">
-            <strong>Security Notice:</strong> SR Marketplace representatives will never ask for your password or OTP code over phone, WhatsApp, or email.
+            <strong>Security Notice:</strong> ${BRAND_NAME} representatives will never ask for your password or OTP code over phone, WhatsApp, or email.
           </p>
         </div>
       </div>
 
       <!-- Footer -->
       <div style="background-color: #f8fafc; padding: 20px 32px; text-align: center; border-top: 1px solid #e2e8f0; font-size: 11px; color: #94a3b8; line-height: 1.6;">
-        © 2026 SR Marketplace. All Rights Reserved.<br/>
-        Partner Operations &amp; Trust Assurance
+        © 2026 ${BRAND_NAME}. All Rights Reserved.<br/>
+        srivenkateswaraindia.com • ${SUPPORT_EMAIL}
       </div>
     </div>
   </body>
@@ -313,15 +326,16 @@ const getStoreApprovalEmailTemplate = ({ vendorName, storeName, enrollmentFee, p
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Store Approved - SR Marketplace</title>
+    <title>Store Approved - ${BRAND_NAME}</title>
   </head>
   <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f1f5f9; margin: 0; padding: 32px 16px; color: #1e293b;">
     <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 20px; border: 1px solid #e2e8f0; overflow: hidden; box-shadow: 0 10px 25px -5px rgba(7, 29, 66, 0.08);">
-      <div style="background: linear-gradient(135deg, #071d42 0%, #059669 100%); padding: 32px; text-align: center;">
-        <h1 style="color: #ffffff; font-size: 28px; font-weight: 900; margin: 0;">
-          SR <span style="color: #f59e0b;">Marketplace</span>
+      <div style="background: linear-gradient(135deg, #071d42 0%, #059669 100%); padding: 28px 32px; text-align: center;">
+        <img src="${LOGO_URL}" alt="${BRAND_NAME}" style="width: 56px; height: 56px; object-fit: contain; background: #ffffff; border-radius: 50%; padding: 5px; margin-bottom: 10px;" />
+        <h1 style="color: #ffffff; font-size: 24px; font-weight: 900; margin: 0;">
+          Sri Venkateswara <span style="color: #f59e0b;">India</span>
         </h1>
-        <p style="color: #a7f3d0; font-size: 13px; font-weight: 600; margin: 6px 0 0 0;">
+        <p style="color: #a7f3d0; font-size: 12px; font-weight: 600; margin: 6px 0 0 0;">
           Official Merchant Partnership Program
         </p>
       </div>
@@ -334,7 +348,7 @@ const getStoreApprovalEmailTemplate = ({ vendorName, storeName, enrollmentFee, p
           Congratulations, ${vendorName || 'Merchant'}!
         </h2>
         <p style="font-size: 14px; line-height: 1.6; color: #475569; margin: 0 0 20px 0;">
-          Your merchant application and KYC documents for <strong>${storeName}</strong> have been reviewed and <strong style="color: #059669;">APPROVED</strong> by SR Marketplace administration!
+          Your merchant application and KYC documents for <strong>${storeName}</strong> have been reviewed and <strong style="color: #059669;">APPROVED</strong> by ${BRAND_NAME} administration!
         </p>
 
         <!-- Activation Steps Box -->
@@ -360,19 +374,19 @@ const getStoreApprovalEmailTemplate = ({ vendorName, storeName, enrollmentFee, p
           </table>
 
           <div style="text-align: center;">
-            <a href="${loginLink || 'http://localhost:5173/vendor/register'}" style="display: inline-block; background-color: #071d42; color: #ffffff; text-decoration: none; font-size: 14px; font-weight: 800; padding: 14px 28px; border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(7, 29, 66, 0.2);">
+            <a href="${loginLink || `${SITE_URL}/vendor/register`}" style="display: inline-block; background-color: #071d42; color: #ffffff; text-decoration: none; font-size: 14px; font-weight: 800; padding: 14px 28px; border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(7, 29, 66, 0.2);">
               Pay ₹${Number(enrollmentFee || 999).toLocaleString('en-IN')} &amp; Activate Store →
             </a>
           </div>
         </div>
 
         <p style="font-size: 12px; color: #64748b; line-height: 1.6; margin: 0;">
-          Need help? Contact our Merchant Success Desk at <strong>support@srmarketplace.com</strong>.
+          Need help? Contact our Merchant Success Desk at <strong>${SUPPORT_EMAIL}</strong>.
         </p>
       </div>
 
       <div style="background-color: #f8fafc; padding: 20px 32px; text-align: center; border-top: 1px solid #e2e8f0; font-size: 11px; color: #94a3b8;">
-        © 2026 SR Marketplace • Merchant Operations Division
+        © 2026 ${BRAND_NAME} • srivenkateswaraindia.com
       </div>
     </div>
   </body>
@@ -410,17 +424,18 @@ const getStoreActivatedEmailTemplate = ({
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Store is Live - SR Marketplace</title>
+    <title>Store is Live - ${BRAND_NAME}</title>
   </head>
   <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f1f5f9; margin: 0; padding: 32px 16px; color: #1e293b;">
     <div style="max-width: 620px; margin: 0 auto; background-color: #ffffff; border-radius: 20px; border: 1px solid #e2e8f0; overflow: hidden; box-shadow: 0 10px 25px -5px rgba(7, 29, 66, 0.08);">
       
       <!-- Top Brand Header -->
-      <div style="background: linear-gradient(135deg, #071d42 0%, #0f3460 100%); padding: 32px; text-align: center;">
-        <h1 style="color: #ffffff; font-size: 28px; font-weight: 900; margin: 0;">
-          SR <span style="color: #f59e0b;">Marketplace</span>
+      <div style="background: linear-gradient(135deg, #071d42 0%, #0f3460 100%); padding: 28px 32px; text-align: center;">
+        <img src="${LOGO_URL}" alt="${BRAND_NAME}" style="width: 56px; height: 56px; object-fit: contain; background: #ffffff; border-radius: 50%; padding: 5px; margin-bottom: 10px;" />
+        <h1 style="color: #ffffff; font-size: 24px; font-weight: 900; margin: 0;">
+          Sri Venkateswara <span style="color: #f59e0b;">India</span>
         </h1>
-        <p style="color: #bfdbfe; font-size: 13px; font-weight: 600; margin: 6px 0 0 0;">
+        <p style="color: #bfdbfe; font-size: 12px; font-weight: 600; margin: 6px 0 0 0;">
           🎉 Store Live &amp; Dashboard Active
         </p>
       </div>
@@ -433,7 +448,7 @@ const getStoreActivatedEmailTemplate = ({
           Congratulations! ${storeName} is Live!
         </h2>
         <p style="font-size: 14px; line-height: 1.6; color: #475569; margin: 0 0 20px 0;">
-          Hello ${vendorName || 'Merchant'}, your store enrollment payment of <strong>₹${amountPaid.toLocaleString('en-IN')}</strong> has been confirmed. Your official storefront is now active and publicly visible to customers across India on SR Marketplace.
+          Hello ${vendorName || 'Merchant'}, your store enrollment payment of <strong>₹${amountPaid.toLocaleString('en-IN')}</strong> has been confirmed. Your official storefront is now active and publicly visible to customers across India on ${BRAND_NAME}.
         </p>
 
         <!-- Subscription Status Box -->
@@ -482,10 +497,10 @@ const getStoreActivatedEmailTemplate = ({
 
         <!-- Action Buttons -->
         <div style="margin: 28px 0; text-align: center;">
-          <a href="${dashboardLink || 'http://localhost:5173/vendor/dashboard'}" style="display: inline-block; margin: 6px; background-color: #071d42; color: #ffffff; text-decoration: none; font-size: 14px; font-weight: 800; padding: 12px 24px; border-radius: 10px; box-shadow: 0 4px 6px -1px rgba(7, 29, 66, 0.2);">
+          <a href="${dashboardLink || `${SITE_URL}/vendor/dashboard`}" style="display: inline-block; margin: 6px; background-color: #071d42; color: #ffffff; text-decoration: none; font-size: 14px; font-weight: 800; padding: 12px 24px; border-radius: 10px; box-shadow: 0 4px 6px -1px rgba(7, 29, 66, 0.2);">
             Open Merchant Dashboard →
           </a>
-          <a href="${publicStoreLink || 'http://localhost:5173/stores'}" style="display: inline-block; margin: 6px; background-color: #f1f5f9; color: #071d42; text-decoration: none; font-size: 14px; font-weight: 800; padding: 12px 24px; border-radius: 10px; border: 1px solid #cbd5e1;">
+          <a href="${publicStoreLink || `${SITE_URL}/stores`}" style="display: inline-block; margin: 6px; background-color: #f1f5f9; color: #071d42; text-decoration: none; font-size: 14px; font-weight: 800; padding: 12px 24px; border-radius: 10px; border: 1px solid #cbd5e1;">
             View Public Storefront
           </a>
         </div>
@@ -495,13 +510,13 @@ const getStoreActivatedEmailTemplate = ({
           <h3 style="font-size: 14px; font-weight: 800; color: #071d42; margin: 0 0 10px 0;">Product Options For Your Store:</h3>
           <ul style="font-size: 12.5px; color: #475569; line-height: 1.7; padding-left: 20px; margin: 0;">
             <li><strong>1. Your Own Products:</strong> Add your custom products to your store, set your prices, and handle your own order dispatch.</li>
-            <li><strong>2. Sourced Admin Catalog Products:</strong> Request permission from Admin to list premium admin products. Once approved, you can select items from the Admin Catalog and sell them at the fixed admin price, with centralized express dispatch handled by SR Marketplace!</li>
+            <li><strong>2. Sourced Admin Catalog Products:</strong> Request permission from Admin to list premium admin products. Once approved, you can select items from the Admin Catalog and sell them at the fixed admin price, with centralized express dispatch handled by ${BRAND_NAME}!</li>
           </ul>
         </div>
       </div>
 
       <div style="background-color: #f8fafc; padding: 20px 32px; text-align: center; border-top: 1px solid #e2e8f0; font-size: 11px; color: #94a3b8;">
-        © 2026 SR Marketplace • Merchant Operations Division
+        © 2026 ${BRAND_NAME} • srivenkateswaraindia.com
       </div>
     </div>
   </body>
@@ -519,15 +534,16 @@ const getReferralRewardEmailTemplate = ({ referrerName, bonusAmount, newWalletBa
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Referral Reward Credited - SR Marketplace</title>
+    <title>Referral Reward Credited - ${BRAND_NAME}</title>
   </head>
   <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f1f5f9; margin: 0; padding: 32px 16px; color: #1e293b;">
     <div style="max-width: 580px; margin: 0 auto; background-color: #ffffff; border-radius: 20px; border: 1px solid #e2e8f0; overflow: hidden; box-shadow: 0 10px 25px -5px rgba(7, 29, 66, 0.08);">
-      <div style="background: linear-gradient(135deg, #071d42 0%, #d97706 100%); padding: 32px; text-align: center;">
-        <h1 style="color: #ffffff; font-size: 28px; font-weight: 900; margin: 0;">
-          SR <span style="color: #fef08a;">Marketplace</span>
+      <div style="background: linear-gradient(135deg, #071d42 0%, #d97706 100%); padding: 28px 32px; text-align: center;">
+        <img src="${LOGO_URL}" alt="${BRAND_NAME}" style="width: 52px; height: 52px; object-fit: contain; background: #ffffff; border-radius: 50%; padding: 4px; margin-bottom: 8px;" />
+        <h1 style="color: #ffffff; font-size: 24px; font-weight: 900; margin: 0;">
+          Sri Venkateswara <span style="color: #fef08a;">India</span>
         </h1>
-        <p style="color: #fef3c7; font-size: 13px; font-weight: 600; margin: 6px 0 0 0;">
+        <p style="color: #fef3c7; font-size: 12px; font-weight: 600; margin: 6px 0 0 0;">
           💰 Merchant Partner Referral Program
         </p>
       </div>
@@ -559,14 +575,14 @@ const getReferralRewardEmailTemplate = ({ referrerName, bonusAmount, newWalletBa
         </p>
 
         <div style="text-align: center;">
-          <a href="http://localhost:5173/vendor/wallet" style="display: inline-block; background-color: #071d42; color: #ffffff; text-decoration: none; font-size: 14px; font-weight: 800; padding: 14px 28px; border-radius: 12px;">
+          <a href="${SITE_URL}/vendor/wallet" style="display: inline-block; background-color: #071d42; color: #ffffff; text-decoration: none; font-size: 14px; font-weight: 800; padding: 14px 28px; border-radius: 12px;">
             Go to Your Vendor Wallet →
           </a>
         </div>
       </div>
 
       <div style="background-color: #f8fafc; padding: 20px 32px; text-align: center; border-top: 1px solid #e2e8f0; font-size: 11px; color: #94a3b8;">
-        © 2026 SR Marketplace • Partner Referral Desk
+        © 2026 ${BRAND_NAME} • Partner Referral Desk • srivenkateswaraindia.com
       </div>
     </div>
   </body>
@@ -583,15 +599,16 @@ const getContactConfirmationEmailTemplate = ({ senderName, subject }) => {
   <html>
   <head>
     <meta charset="utf-8">
-    <title>Inquiry Received - SR Marketplace Support</title>
+    <title>Inquiry Received - ${BRAND_NAME} Support</title>
   </head>
   <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f1f5f9; margin: 0; padding: 32px 16px; color: #1e293b;">
     <div style="max-width: 580px; margin: 0 auto; background-color: #ffffff; border-radius: 20px; border: 1px solid #e2e8f0; overflow: hidden; box-shadow: 0 10px 25px -5px rgba(7, 29, 66, 0.08);">
-      <div style="background-color: #071d42; padding: 28px 32px; text-align: center;">
-        <h1 style="color: #ffffff; font-size: 26px; font-weight: 900; margin: 0;">
-          SR <span style="color: #f59e0b;">Marketplace</span>
+      <div style="background-color: #071d42; padding: 26px 32px; text-align: center;">
+        <img src="${LOGO_URL}" alt="${BRAND_NAME}" style="width: 52px; height: 52px; object-fit: contain; background: #ffffff; border-radius: 50%; padding: 4px; margin-bottom: 8px;" />
+        <h1 style="color: #ffffff; font-size: 24px; font-weight: 900; margin: 0;">
+          Sri Venkateswara <span style="color: #f59e0b;">India</span>
         </h1>
-        <p style="color: #93c5fd; font-size: 13px; margin: 6px 0 0 0;">Customer Care &amp; Partner Desk</p>
+        <p style="color: #93c5fd; font-size: 12px; margin: 6px 0 0 0;">Customer Care &amp; Partner Desk</p>
       </div>
 
       <div style="padding: 36px 32px;">
@@ -603,12 +620,12 @@ const getContactConfirmationEmailTemplate = ({ senderName, subject }) => {
           Thank you for reaching out regarding <strong>"${subject || 'General Inquiry'}"</strong>. Our customer support team has received your inquiry and is reviewing it.
         </p>
         <p style="font-size: 14px; line-height: 1.6; color: #475569;">
-          We typically respond within 2 to 4 business hours. If your issue is urgent, you can also write to <strong>support@srmarketplace.com</strong>.
+          We typically respond within 2 to 4 business hours. If your issue is urgent, you can also write to <strong>${SUPPORT_EMAIL}</strong>.
         </p>
       </div>
 
       <div style="background-color: #f8fafc; padding: 16px 32px; text-align: center; border-top: 1px solid #e2e8f0; font-size: 11px; color: #94a3b8;">
-        © 2026 SR Marketplace. All Rights Reserved.
+        © 2026 ${BRAND_NAME}. All Rights Reserved • srivenkateswaraindia.com
       </div>
     </div>
   </body>

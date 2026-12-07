@@ -28,14 +28,8 @@ const protect = async (req, res, next) => {
         foundUser = await User.findById(decoded.id).populate('store');
       }
 
-      if (!foundUser) {
-        // Fallback: match by email or mock store if ID format doesn't match MongoDB ObjectId
-        foundUser = await User.findOne({
-          $or: [
-            { email: 'admin@amazon.com' },
-            { email: decoded.email || '' },
-          ],
-        }).populate('store');
+      if (!foundUser && decoded.email) {
+        foundUser = await User.findOne({ email: decoded.email }).populate('store');
       }
 
       req.user = foundUser;

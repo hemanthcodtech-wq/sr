@@ -58,10 +58,13 @@ const generateInvoice = async (order) => {
     <body>
       <div class="invoice-card">
         <div class="header">
-          <div>
-            <div class="title">SR Multi-Vendor Marketplace</div>
-            <div style="font-size: 11px; color: #b45309; font-weight: bold; letter-spacing: 0.5px;">DREAM • GROW • TOGETHER</div>
-            <div style="font-size: 11.5px; color: #64748b; margin-top: 4px;">GST Registered • CIN: U72200TG2026PTC189210</div>
+          <div style="display: flex; align-items: center; gap: 12px;">
+            <img src="https://srivenkateswaraindia.com/logo.png" alt="Sri Venkateswara India" style="width: 48px; height: 48px; object-fit: contain; border-radius: 10px; border: 1px solid #e2e8f0; padding: 3px;" />
+            <div>
+              <div class="title">Sri Venkateswara India</div>
+              <div style="font-size: 11px; color: #b45309; font-weight: bold; letter-spacing: 0.5px;">SR MULTI-VENDOR MARKETPLACE • DREAM • GROW • TOGETHER</div>
+              <div style="font-size: 11.5px; color: #64748b; margin-top: 4px;">srivenkateswaraindia.com • GST Registered</div>
+            </div>
           </div>
           <div style="text-align: right;">
             <div style="font-size: 15px; font-weight: 800; font-family: monospace;">Invoice #${order.invoiceNumber}</div>
@@ -111,7 +114,7 @@ const generateInvoice = async (order) => {
         </div>
 
         <div class="footer">
-          Thank you for shopping on SR Multi-Vendor Marketplace! For customer support, write to support@srmarketplace.com.
+          Thank you for shopping on Sri Venkateswara India (srivenkateswaraindia.com)! For customer support, write to support@srivenkateswaraindia.com.
         </div>
       </div>
     </body>

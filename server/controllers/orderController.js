@@ -1287,7 +1287,7 @@ exports.getOrderInvoice = async (req, res, next) => {
       ? `${primaryStore.address.street}, ${primaryStore.address.city || ''}, ${primaryStore.address.state || ''} - ${primaryStore.address.zipCode || ''}`
       : 'E-Commerce Logistics Hub, Hyderabad, Telangana - 500081';
     const sellerPhone = primaryStore?.phone || '+91 98765 43210';
-    const sellerEmail = primaryStore?.email || 'vendor-support@srmarketplace.com';
+    const sellerEmail = primaryStore?.email || 'support@srivenkateswaraindia.com';
 
     const itemsRows = (order.items || [])
       .map((item, idx) => {
@@ -1597,15 +1597,18 @@ exports.getOrderInvoice = async (req, res, next) => {
         <div class="invoice-card">
           <!-- Header -->
           <div class="header-row">
-            <div>
-              <div class="brand-logo">
-                <span>SR Multi-Vendor Marketplace</span>
-                <span class="brand-badge">GST Registered</span>
-              </div>
-              <div class="brand-slogan">DREAM • GROW • TOGETHER</div>
-              <div style="font-size: 12px; color: #64748b; margin-top: 8px; line-height: 1.4;">
-                Platform Operator: SR Technologies &amp; E-Commerce Pvt. Ltd.<br/>
-                CIN: U72200TG2026PTC189210 • GSTIN: 36AAACS1234F1Z8
+            <div style="display: flex; align-items: center; gap: 14px;">
+              <img src="/logo.png" alt="Sri Venkateswara India Logo" style="width: 56px; height: 56px; object-fit: contain; border-radius: 12px; border: 1px solid #e2e8f0; padding: 4px; background: #ffffff;" />
+              <div>
+                <div class="brand-logo">
+                  <span>Sri Venkateswara India</span>
+                  <span class="brand-badge">GST Registered</span>
+                </div>
+                <div class="brand-slogan">SR MULTI-VENDOR MARKETPLACE • DREAM • GROW • TOGETHER</div>
+                <div style="font-size: 12px; color: #64748b; margin-top: 6px; line-height: 1.4;">
+                  Website: srivenkateswaraindia.com &amp; www.srivenkateswaraindia.com<br/>
+                  Support: support@srivenkateswaraindia.com
+                </div>
               </div>
             </div>
 
@@ -1680,8 +1683,8 @@ exports.getOrderInvoice = async (req, res, next) => {
               <strong>Declaration &amp; Notes:</strong><br/>
               • We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.<br/>
               • All disputes are subject to local judicial jurisdiction.<br/>
-              • 7-day hassle-free replacement or refund applicable as per SR Marketplace Customer Protection Guarantee.<br/>
-              • For assistance, visit <strong>srmarketplace.com/help</strong> or write to <strong>support@srmarketplace.com</strong>.
+              • 7-day hassle-free replacement or refund applicable as per Sri Venkateswara India Customer Protection Guarantee.<br/>
+              • For assistance, visit <strong>srivenkateswaraindia.com/contact</strong> or write to <strong>support@srivenkateswaraindia.com</strong>.
             </div>
 
             <div>

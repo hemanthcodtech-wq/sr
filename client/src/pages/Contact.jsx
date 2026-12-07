@@ -259,7 +259,7 @@ const Contact = () => {
 
           {/* Email Channel */}
           <a
-            href="mailto:support@srmarketplace.in"
+            href="mailto:support@srivenkateswaraindia.com"
             className="flex items-center gap-3.5 p-3.5 sm:p-4 rounded-2xl bg-white border border-slate-200/90 hover:border-slate-300 transition-all shadow-2xs group"
           >
             <div className="w-11 h-11 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center flex-shrink-0 group-hover:scale-105 transition-transform">
@@ -270,7 +270,7 @@ const Contact = () => {
                 Email Support
               </h3>
               <p className="text-[11px] text-slate-600 truncate mt-0.5">
-                support@srmarketplace.in · 24h SLA
+                support@srivenkateswaraindia.com · 24h SLA
               </p>
             </div>
           </a>
@@ -592,12 +592,12 @@ const Contact = () => {
             </p>
             <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100 text-xs space-y-1 text-slate-700">
               <p>
-                <strong>Designated Officer:</strong> Grievance Officer, SR Marketplace
+                <strong>Designated Officer:</strong> Grievance Officer, Sri Venkateswara India
               </p>
               <p>
                 <strong>Email:</strong>{' '}
-                <a href="mailto:grievance@srmarketplace.in" className="text-emerald-700 font-semibold hover:underline">
-                  grievance@srmarketplace.in
+                <a href="mailto:support@srivenkateswaraindia.com" className="text-emerald-700 font-semibold hover:underline">
+                  support@srivenkateswaraindia.com
                 </a>
               </p>
               <p className="text-[11px] text-slate-500 pt-1">

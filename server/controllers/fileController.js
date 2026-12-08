@@ -107,8 +107,16 @@ exports.viewS3File = async (req, res, next) => {
       res.setHeader('Content-Length', file.contentLength);
     }
     res.setHeader('Cache-Control', 'public, max-age=31536000');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     res.setHeader('Content-Disposition', `inline; filename="${path.basename(file.key)}"`);
 
+    file.stream.on('error', (streamErr) => {
+      if (!res.headersSent) {
+        next(streamErr);
+      } else {
+        res.end();
+      }
+    });
     file.stream.pipe(res);
   } catch (err) {
     if (err.name === 'NoSuchKey' || err.$metadata?.httpStatusCode === 404) {

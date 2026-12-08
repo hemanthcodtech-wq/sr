@@ -27,6 +27,7 @@ import {
 import AdminLayout from '../../components/admin/AdminLayout';
 import api from '../../services/api';
 import { useToast } from '../../context/ToastContext';
+import { getS3ViewUrl } from '../../utils/s3File';
 
 const QUICK_LINKS = [
   { label: 'All Products', path: '/products' },
@@ -120,7 +121,7 @@ const AdminBanners = () => {
     setFormData({
       title: '',
       subtitle: '',
-      badge: 'FESTIVE MEGA OFFER',
+      badge: '',
       link: '/products',
       ctaText: 'SHOP NOW',
       order: banners.length,
@@ -133,7 +134,7 @@ const AdminBanners = () => {
   const handleOpenEditModal = (banner) => {
     setEditingBanner(banner);
     setSelectedFile(null);
-    setImagePreviewUrl(banner.imageUrl);
+    setImagePreviewUrl(getS3ViewUrl(banner.imageUrl, banner.s3Key));
     setFormData({
       title: banner.title || '',
       subtitle: banner.subtitle || '',
@@ -360,36 +361,31 @@ const AdminBanners = () => {
             {activeBanners[previewSlideIndex] && (
               <div className="relative rounded-2xl overflow-hidden border border-slate-200 bg-slate-950 aspect-[21/9] sm:aspect-[24/8] max-h-[360px] shadow-sm flex items-center group">
                 <img
-                  src={activeBanners[previewSlideIndex].imageUrl}
+                  src={getS3ViewUrl(
+                    activeBanners[previewSlideIndex].imageUrl,
+                    activeBanners[previewSlideIndex].s3Key
+                  )}
                   alt={activeBanners[previewSlideIndex].title || 'Banner'}
                   className="absolute inset-0 w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-700"
                 />
-                <div className="absolute inset-0 bg-gradient-to-r from-slate-950/80 via-slate-950/40 to-transparent" />
-
-                {/* Overlay Text Details if configured */}
-                <div className="relative z-10 p-6 sm:p-10 max-w-xl text-white space-y-2">
-                  {activeBanners[previewSlideIndex].badge && (
-                    <span className="inline-block px-3 py-1 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black uppercase tracking-wider shadow-sm">
-                      ✦ {activeBanners[previewSlideIndex].badge} ✦
-                    </span>
-                  )}
-                  {activeBanners[previewSlideIndex].title && (
-                    <h2 className="text-xl sm:text-3xl md:text-4xl font-black tracking-tight leading-tight drop-shadow-md">
-                      {activeBanners[previewSlideIndex].title}
-                    </h2>
-                  )}
-                  {activeBanners[previewSlideIndex].subtitle && (
-                    <p className="text-xs sm:text-sm text-slate-200 font-medium line-clamp-2">
-                      {activeBanners[previewSlideIndex].subtitle}
-                    </p>
-                  )}
-                  <div className="pt-2">
-                    <span className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs shadow-md">
-                      <span>{activeBanners[previewSlideIndex].ctaText || 'SHOP NOW'}</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </span>
-                  </div>
-                </div>
+                {(activeBanners[previewSlideIndex].title ||
+                  activeBanners[previewSlideIndex].subtitle) && (
+                  <>
+                    <div className="absolute inset-0 bg-gradient-to-r from-slate-950/75 via-slate-950/35 to-transparent" />
+                    <div className="relative z-10 p-6 sm:p-10 max-w-xl text-white space-y-2">
+                      {activeBanners[previewSlideIndex].title && (
+                        <h2 className="text-xl sm:text-3xl md:text-4xl font-black tracking-tight leading-tight drop-shadow-md">
+                          {activeBanners[previewSlideIndex].title}
+                        </h2>
+                      )}
+                      {activeBanners[previewSlideIndex].subtitle && (
+                        <p className="text-xs sm:text-sm text-slate-200 font-medium line-clamp-2">
+                          {activeBanners[previewSlideIndex].subtitle}
+                        </p>
+                      )}
+                    </div>
+                  </>
+                )}
               </div>
             )}
           </div>
@@ -435,7 +431,7 @@ const AdminBanners = () => {
                   {/* Banner Image Preview Container */}
                   <div className="relative aspect-[16/9] w-full bg-slate-900 overflow-hidden">
                     <img
-                      src={banner.imageUrl}
+                      src={getS3ViewUrl(banner.imageUrl, banner.s3Key)}
                       alt={banner.title || 'Slide'}
                       className="w-full h-full object-cover"
                       loading="lazy"

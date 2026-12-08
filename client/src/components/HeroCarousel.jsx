@@ -13,6 +13,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import api from '../services/api';
+import { getS3ViewUrl } from '../utils/s3File';
 
 const defaultBannerSlides = [
   {
@@ -95,11 +96,11 @@ const HeroCarousel = () => {
           const mappedBanners = res.data.banners.map((b) => ({
             id: b._id,
             isCustom: true,
-            imageUrl: b.imageUrl,
+            imageUrl: getS3ViewUrl(b.imageUrl, b.s3Key),
+            rawImageUrl: b.imageUrl || '',
+            s3Key: b.s3Key || '',
             title: b.title,
             subtitle: b.subtitle,
-            badge: b.badge,
-            ctaText: b.ctaText || 'SHOP NOW',
             ctaLink: b.link || '/products',
             theme: b.theme || 'gold',
           }));
@@ -146,50 +147,46 @@ const HeroCarousel = () => {
               alt={slide.title || 'Promotional Banner'}
               className="absolute inset-0 w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-700"
               loading="eager"
+              onError={(e) => {
+                if (
+                  !e.currentTarget.dataset.retried &&
+                  slide.rawImageUrl &&
+                  slide.rawImageUrl !== slide.imageUrl
+                ) {
+                  e.currentTarget.dataset.retried = '1';
+                  e.currentTarget.src = slide.rawImageUrl;
+                }
+              }}
             />
 
-            {/* Gradient shadow for readable overlay text */}
-            {(slide.title || slide.subtitle || slide.badge) && (
-              <div className="absolute inset-0 bg-gradient-to-r from-slate-950/85 via-slate-950/45 to-transparent pointer-events-none" />
+            {/* Gradient shadow only when title or subtitle text is configured */}
+            {(slide.title || slide.subtitle) && (
+              <div className="absolute inset-0 bg-gradient-to-r from-slate-950/75 via-slate-950/35 to-transparent pointer-events-none" />
             )}
 
-            {/* Slide Content Overlay */}
-            <div className="relative z-10 p-3.5 sm:p-7 md:p-9 max-w-lg text-white space-y-1 sm:space-y-2.5">
-              {slide.badge && (
-                <div className="inline-block">
-                  <span className="px-2 sm:px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[8.5px] sm:text-xs font-black uppercase tracking-wider shadow-sm">
-                    ✦ {slide.badge} ✦
-                  </span>
-                </div>
-              )}
+            {/* Optional Title / Subtitle Overlay (without badge tag or Shop Now button) */}
+            {(slide.title || slide.subtitle) && (
+              <div className="relative z-10 p-3.5 sm:p-7 md:p-9 max-w-lg text-white space-y-1 sm:space-y-2.5 pointer-events-none">
+                {slide.title && (
+                  <h2 className="text-sm sm:text-2xl md:text-3xl lg:text-4xl font-black tracking-tight leading-tight drop-shadow-md text-white font-serif line-clamp-1 sm:line-clamp-2">
+                    {slide.title}
+                  </h2>
+                )}
 
-              {slide.title && (
-                <h2 className="text-sm sm:text-2xl md:text-3xl lg:text-4xl font-black tracking-tight leading-tight drop-shadow-md text-white font-serif line-clamp-1 sm:line-clamp-2">
-                  {slide.title}
-                </h2>
-              )}
-
-              {slide.subtitle && (
-                <p className="hidden sm:block text-xs sm:text-sm text-slate-200 font-medium line-clamp-2 drop-shadow-xs max-w-md">
-                  {slide.subtitle}
-                </p>
-              )}
-
-              <div className="pt-1 sm:pt-2">
-                <Link
-                  to={slide.ctaLink}
-                  className="inline-flex items-center gap-1 sm:gap-1.5 px-3.5 sm:px-6 py-1 sm:py-2 rounded-full bg-gradient-to-r from-amber-400 via-amber-300 to-yellow-400 hover:from-yellow-400 hover:to-amber-500 text-slate-950 font-black text-[10px] sm:text-xs shadow-md transition-all active:scale-95 border border-amber-500/50"
-                >
-                  <span>{slide.ctaText || 'SHOP NOW'}</span>
-                  <ChevronRight className="w-3.5 h-3.5 font-black" />
-                </Link>
+                {slide.subtitle && (
+                  <p className="hidden sm:block text-xs sm:text-sm text-slate-200 font-medium line-clamp-2 drop-shadow-xs max-w-md">
+                    {slide.subtitle}
+                  </p>
+                )}
               </div>
-            </div>
-
-            {/* Full-card link for banners without text overlay */}
-            {!slide.title && !slide.subtitle && !slide.badge && (
-              <Link to={slide.ctaLink} className="absolute inset-0 z-10" />
             )}
+
+            {/* Clickable banner overlay */}
+            <Link
+              to={slide.ctaLink}
+              className="absolute inset-0 z-10"
+              aria-label={slide.title || 'View Promotion'}
+            />
           </div>
         ) : (
           /* Default Fallback Festive Banner */

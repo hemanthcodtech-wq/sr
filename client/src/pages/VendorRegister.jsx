@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import confetti from 'canvas-confetti';
 import {
@@ -88,6 +88,18 @@ const VendorRegister = () => {
   // Simulated Razorpay Modal State for dev/test keys
   const [showSimulatedModal, setShowSimulatedModal] = useState(false);
   const [pendingPlanOrder, setPendingPlanOrder] = useState(null);
+
+  const PENDING_VENDOR_PAYMENT_KEY = 'pending_vendor_razorpay_verify';
+  const [pendingVendorPayment, setPendingVendorPayment] = useState(() => {
+    try {
+      const saved = localStorage.getItem(PENDING_VENDOR_PAYMENT_KEY);
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
+  const vendorPayHandledRef = useRef(false);
+  const vendorSessionRef = useRef(null);
 
   const formatDurationDays = (days) => {
     if (!days) return '';
@@ -431,6 +443,13 @@ const VendorRegister = () => {
       const { order, razorpayKeyId, isMock, amount } = orderRes.data;
 
       if (!isMock && window.Razorpay && razorpayKeyId && !razorpayKeyId.includes('placeholder')) {
+        vendorPayHandledRef.current = false;
+        vendorSessionRef.current = {
+          razorpayOrderId: order.id,
+          planId: selectedPlan?._id,
+          hadFailure: false,
+        };
+
         const options = {
           key: razorpayKeyId,
           amount: order.amount,
@@ -439,6 +458,10 @@ const VendorRegister = () => {
           description: selectedPlan ? `${selectedPlan.title} (${selectedPlan.durationDays} Days)` : `Store Enrollment Plan (${planDurationDays} Days)`,
           image: '/favicon.svg',
           order_id: order.id,
+          retry: {
+            enabled: true,
+            max_count: 4,
+          },
           prefill: {
             name: formData.bankDetails.accountHolder || user?.name,
             email: user?.email,
@@ -446,8 +469,10 @@ const VendorRegister = () => {
           },
           theme: { color: '#0c2a5e' },
           handler: async (response) => {
+            vendorPayHandledRef.current = true;
+            setSubmitting(false);
             await finalizePayment({
-              razorpayOrderId: response.razorpay_order_id,
+              razorpayOrderId: response.razorpay_order_id || order.id,
               razorpayPaymentId: response.razorpay_payment_id,
               razorpaySignature: response.razorpay_signature,
               planId: selectedPlan?._id,
@@ -455,46 +480,82 @@ const VendorRegister = () => {
           },
           modal: {
             ondismiss: () => {
-              setSubmitting(false);
-              info('Payment cancelled. Your store details are safely saved. You can pay anytime to submit for review.');
+              setTimeout(() => {
+                setSubmitting(false);
+                if (vendorPayHandledRef.current) return;
+                info('Payment cancelled. Your store details are safely saved. You can pay anytime to submit for review.');
+              }, 200);
             },
           },
         };
 
         const rzp = new window.Razorpay(options);
+        rzp.on('payment.failed', (failResp) => {
+          if (vendorSessionRef.current) vendorSessionRef.current.hadFailure = true;
+          const desc = failResp?.error?.description;
+          info(
+            desc
+              ? `Payment failed (${desc}). Please retry directly inside the payment window.`
+              : 'Payment failed. You can retry directly in the payment window.'
+          );
+        });
         rzp.open();
       } else {
         setPendingPlanOrder(order);
         setShowSimulatedModal(true);
+        setSubmitting(false);
       }
     } catch (err) {
       console.error('Payment initiation error:', err);
       error(err.response?.data?.message || err.message || 'Failed to initiate payment');
-    } finally {
       setSubmitting(false);
     }
   };
 
   // Finalize Enrollment Fee Payment
   const finalizePayment = async (paymentDetails) => {
+    const payloadToSave = {
+      ...paymentDetails,
+      planId: paymentDetails.planId || selectedPlan?._id,
+    };
+
+    try {
+      localStorage.setItem(PENDING_VENDOR_PAYMENT_KEY, JSON.stringify(payloadToSave));
+      setPendingVendorPayment(payloadToSave);
+    } catch {}
+
     try {
       setPaymentLoading(true);
-      const res = await api.post('/vendors/verify-enrollment-payment', {
-        ...paymentDetails,
-        planId: selectedPlan?._id,
-      });
-      if (res.data?.success) {
-        const planTitle = selectedPlan?.title || res.data.store?.activePlan?.title || 'Plan';
-        success(`Payment of ₹${enrollmentFee} for "${planTitle}" received! Application submitted for Admin approval.`);
-        setEnrollmentStatus('pending_admin_approval');
-        if (res.data.store) {
-          setExistingStore(res.data.store);
+      let lastError = null;
+      for (let attempt = 1; attempt <= 2; attempt += 1) {
+        try {
+          const res = await api.post('/vendors/verify-enrollment-payment', payloadToSave);
+          if (res.data?.success) {
+            try {
+              localStorage.removeItem(PENDING_VENDOR_PAYMENT_KEY);
+            } catch {}
+            setPendingVendorPayment(null);
+            const planTitle = selectedPlan?.title || res.data.store?.activePlan?.title || 'Plan';
+            success(`Payment of ₹${enrollmentFee} for "${planTitle}" received! Application submitted for Admin approval.`);
+            setEnrollmentStatus('pending_admin_approval');
+            if (res.data.store) {
+              setExistingStore(res.data.store);
+            }
+            await refreshUser();
+            await fetchStatus();
+            return;
+          }
+        } catch (err) {
+          lastError = err;
+          const status = err?.response?.status;
+          if (attempt === 1 && (!status || status >= 500)) {
+            await new Promise((r) => setTimeout(r, 900));
+            continue;
+          }
+          break;
         }
-        await refreshUser();
-        await fetchStatus();
       }
-    } catch (err) {
-      error(err.response?.data?.message || 'Payment verification failed');
+      error(lastError?.response?.data?.message || 'Payment verification failed. Please retry confirmation.');
     } finally {
       setPaymentLoading(false);
       setShowSimulatedModal(false);
@@ -651,10 +712,18 @@ const VendorRegister = () => {
                 {existingStore?.activePlan?.title || selectedPlan?.title || 'Platform Plan'} ({existingStore?.activePlan?.durationDays || planDurationDays} Days)
               </span>
             </div>
+            {existingStore?.paymentDetails?.razorpayOrderId && (
+              <div className="flex items-center justify-between py-1 border-b border-slate-200">
+                <span className="text-slate-500 font-semibold">Razorpay Order ID:</span>
+                <span className="font-mono font-bold text-slate-900">
+                  {existingStore.paymentDetails.razorpayOrderId}
+                </span>
+              </div>
+            )}
             {existingStore?.paymentDetails?.razorpayPaymentId && (
               <div className="flex items-center justify-between py-1 border-b border-slate-200">
-                <span className="text-slate-500 font-semibold">Payment ID:</span>
-                <span className="font-mono font-bold text-slate-900">
+                <span className="text-slate-500 font-semibold">Razorpay Payment ID:</span>
+                <span className="font-mono font-bold text-emerald-700">
                   {existingStore.paymentDetails.razorpayPaymentId}
                 </span>
               </div>
@@ -1182,6 +1251,26 @@ const VendorRegister = () => {
                   Edit Details
                 </button>
               </div>
+
+              {pendingVendorPayment?.razorpayPaymentId && (
+                <div className="p-4 rounded-2xl border border-amber-300 bg-amber-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                  <div className="text-amber-950 space-y-0.5">
+                    <p className="font-black text-sm">Enrollment payment received — complete verification</p>
+                    <p>
+                      Razorpay Order: <span className="font-mono font-bold">{pendingVendorPayment.razorpayOrderId || '—'}</span> · Payment:{' '}
+                      <span className="font-mono font-bold">{pendingVendorPayment.razorpayPaymentId}</span>
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={paymentLoading}
+                    onClick={() => finalizePayment(pendingVendorPayment)}
+                    className="px-4 py-2 bg-[#0c2a5e] text-white font-bold rounded-xl hover:bg-[#133b80] disabled:opacity-60 shrink-0 cursor-pointer"
+                  >
+                    {paymentLoading ? 'Verifying...' : 'Verify & Activate Enrollment'}
+                  </button>
+                </div>
+              )}
 
               {/* Section 4: Platform Enrollment Membership Plans Created by Admin */}
               <div className="space-y-4">

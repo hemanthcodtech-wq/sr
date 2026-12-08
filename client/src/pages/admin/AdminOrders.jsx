@@ -33,6 +33,7 @@ import {
 import { Link } from 'react-router-dom';
 import AdminLayout from '../../components/admin/AdminLayout';
 import api from '../../services/api';
+import OrderPaymentIds from '../../components/OrderPaymentIds';
 import { useToast } from '../../context/ToastContext';
 
 const AdminOrders = () => {
@@ -426,6 +427,9 @@ const AdminOrders = () => {
                       }`}>
                         Payment: {order.paymentStatus || 'paid'} ({order.paymentMethod || 'Online'})
                       </span>
+                      <div className="w-full">
+                        <OrderPaymentIds order={order} />
+                      </div>
                     </div>
 
                     {/* Customer 1-Click Address Copy Button */}

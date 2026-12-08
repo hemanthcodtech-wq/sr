@@ -4,7 +4,11 @@ const Product = require('../models/Product');
 const User = require('../models/User');
 const WalletTransaction = require('../models/WalletTransaction');
 const PlatformSetting = require('../models/PlatformSetting');
-const { createRazorpayOrder, verifyRazorpaySignature } = require('../config/razorpay');
+const {
+  createRazorpayOrder,
+  verifyRazorpayPayment,
+  verifyRazorpayPaymentViaApi,
+} = require('../config/razorpay');
 const { generateInvoice } = require('../utils/invoiceGenerator');
 const { dispatchToDeoDap } = require('../utils/dropshipAutomator');
 const { mockOrders, mockProducts, mockUsers, mockTransactions, mockSettings } = require('../config/mockStore');
@@ -368,6 +372,145 @@ exports.initiateCheckout = async (req, res, next) => {
   }
 };
 
+const findExistingPaidOrder = async (razorpayOrderId, razorpayPaymentId) => {
+  const cleanOrderId = razorpayOrderId ? String(razorpayOrderId).trim() : '';
+  const cleanPaymentId = razorpayPaymentId ? String(razorpayPaymentId).trim() : '';
+  const isRealOrderId = cleanOrderId && !cleanOrderId.startsWith('order_mock_');
+
+  if (mongoose.connection.readyState !== 1) {
+    return (
+      mockOrders.find(
+        (o) =>
+          (cleanPaymentId && o.razorpayPaymentId === cleanPaymentId) ||
+          (isRealOrderId && o.razorpayOrderId === cleanOrderId)
+      ) || null
+    );
+  }
+
+  const orFilters = [];
+  if (cleanPaymentId) orFilters.push({ razorpayPaymentId: cleanPaymentId });
+  if (isRealOrderId) orFilters.push({ razorpayOrderId: cleanOrderId });
+  if (orFilters.length === 0) return null;
+
+  return Order.findOne({ $or: orFilters });
+};
+
+const createVerifiedRazorpayOrderRecord = async ({
+  user,
+  items,
+  shippingAddress,
+  totalAmount,
+  couponCode,
+  resolvedOrderId,
+  resolvedPaymentId,
+  resolvedSignature,
+}) => {
+  const invoiceNumber = `INV-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;
+  const trackingNum = `AWB${Math.floor(100000000 + Math.random() * 900000000)}`;
+  const estDelivery = new Date(Date.now() + 3 * 86400000);
+  const enrichedItems = await enrichItemsWithDropship(items, trackingNum);
+
+  const subtotal = enrichedItems.reduce(
+    (sum, i) => sum + Number(i.price || 0) * Number(i.quantity || 1),
+    0
+  );
+  let couponDiscount = 0;
+  let appliedCouponCode = null;
+  if (couponCode) {
+    const couponCheck = await validateAndComputeCoupon(couponCode, subtotal, user?._id || null);
+    if (couponCheck.valid) {
+      couponDiscount = couponCheck.discount;
+      appliedCouponCode = couponCheck.coupon.code;
+    }
+  }
+  const finalTotal = subtotal > 0 ? Math.max(0, subtotal - couponDiscount) : Number(totalAmount || 0);
+
+  if (mongoose.connection.readyState !== 1) {
+    const order = {
+      _id: `ord_${Date.now()}`,
+      customer: user,
+      items: enrichedItems,
+      totalAmount: finalTotal,
+      couponCode: appliedCouponCode,
+      discountAmount: couponDiscount,
+      paymentStatus: 'paid',
+      paymentMethod: 'Razorpay',
+      razorpayOrderId: resolvedOrderId || `order_mock_${Date.now()}`,
+      razorpayPaymentId: resolvedPaymentId || `pay_mock_${Date.now()}`,
+      razorpaySignature: resolvedSignature || '',
+      shippingAddress,
+      invoiceNumber,
+      createdAt: new Date(),
+    };
+    await autoDispatchDeoDapItems(order);
+    await dispatchOrderNotifications(order);
+    mockOrders.unshift(order);
+    return { status: 201, order };
+  }
+
+  for (const item of items) {
+    await Product.findByIdAndUpdate(item.product, {
+      $inc: { stock: -Number(item.quantity || 1) },
+    });
+  }
+
+  const order = await Order.create({
+    customer: user._id,
+    items: enrichedItems,
+    totalAmount: finalTotal,
+    paymentStatus: 'paid',
+    paymentMethod: 'Razorpay',
+    razorpayOrderId: resolvedOrderId,
+    razorpayPaymentId: resolvedPaymentId,
+    razorpaySignature: resolvedSignature || '',
+    shippingAddress,
+    invoiceNumber,
+    courierName: 'Delhivery Express Logistics',
+    trackingNumber: trackingNum,
+    estimatedDelivery: estDelivery,
+    trackingTimeline: [
+      {
+        status: 'Order Placed',
+        title: 'Payment Confirmed & Order Placed',
+        description: appliedCouponCode
+          ? `Payment verified securely via Razorpay (${resolvedPaymentId || resolvedOrderId}; Promo ${appliedCouponCode} saved ₹${couponDiscount}).`
+          : `Payment verified securely via Razorpay (${resolvedPaymentId || resolvedOrderId}).`,
+        location: 'Central Order Processing Facility',
+        timestamp: new Date(),
+      },
+      {
+        status: 'Processing',
+        title: 'Order Transmitted to Merchant Store',
+        description: 'Vendor received fulfillment request and preparing package.',
+        location: 'Merchant Warehouse',
+        timestamp: new Date(Date.now() + 30 * 60 * 1000),
+      },
+    ],
+  });
+
+  if (appliedCouponCode) {
+    try {
+      await redeemCoupon(appliedCouponCode, user._id);
+    } catch (cErr) {
+      console.warn('Coupon redemption note:', cErr.message);
+    }
+  }
+
+  try {
+    const invoiceUrl = await generateInvoice(order);
+    order.invoiceUrl = invoiceUrl;
+    await order.save();
+  } catch (invErr) {
+    console.warn('Invoice generation warning:', invErr.message);
+  }
+
+  await autoDispatchDeoDapItems(order);
+  await dispatchOrderNotifications(order);
+  await order.save();
+
+  return { status: 201, order };
+};
+
 // @desc    Verify payment and create order
 // @route   POST /api/orders/verify-and-create
 // @access  Private (Customer)
@@ -383,124 +526,137 @@ exports.verifyAndCreateOrder = async (req, res, next) => {
       razorpaySignature,
     } = req.body;
 
-    if (!verifyRazorpaySignature(razorpayOrderId, razorpayPaymentId, razorpaySignature)) {
+    if (!Array.isArray(items) || items.length === 0 || !shippingAddress) {
       return res.status(400).json({
         success: false,
-        message: 'Razorpay payment signature verification failed.',
+        message: 'Order items and shipping address are required.',
       });
     }
 
-    const invoiceNumber = `INV-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;
-
-    const trackingNum = `AWB${Math.floor(100000000 + Math.random() * 900000000)}`;
-    const estDelivery = new Date(Date.now() + 3 * 86400000);
-    const enrichedItems = await enrichItemsWithDropship(items, trackingNum);
-
-    const subtotal = enrichedItems.reduce((sum, i) => sum + Number(i.price || 0) * Number(i.quantity || 1), 0);
-    let couponDiscount = 0;
-    let appliedCouponCode = null;
-    if (couponCode) {
-      const couponCheck = await validateAndComputeCoupon(couponCode, subtotal, req.user?._id || null);
-      if (couponCheck.valid) {
-        couponDiscount = couponCheck.discount;
-        appliedCouponCode = couponCheck.coupon.code;
-      }
-    }
-    const finalTotal = subtotal > 0 ? Math.max(0, subtotal - couponDiscount) : Number(totalAmount || 0);
-
-    if (mongoose.connection.readyState !== 1) {
-      const order = {
-        _id: `ord_${Date.now()}`,
-        customer: req.user,
-        items: enrichedItems,
-        totalAmount: finalTotal,
-        couponCode: appliedCouponCode,
-        discountAmount: couponDiscount,
-        paymentStatus: 'paid',
-        paymentMethod: 'Razorpay',
-        razorpayOrderId: razorpayOrderId || `order_mock_${Date.now()}`,
-        razorpayPaymentId: razorpayPaymentId || `pay_mock_${Date.now()}`,
-        shippingAddress,
-        invoiceNumber,
-        createdAt: new Date(),
-      };
-      await autoDispatchDeoDapItems(order);
-      await dispatchOrderNotifications(order);
-      mockOrders.unshift(order);
-
-      return res.status(201).json({
+    const existingOrder = await findExistingPaidOrder(razorpayOrderId, razorpayPaymentId);
+    if (existingOrder) {
+      return res.status(200).json({
         success: true,
-        message: 'Order placed successfully!',
-        order,
+        alreadySaved: true,
+        message: 'Order already verified and saved.',
+        order: existingOrder,
       });
     }
 
-    // Decrement stock for purchased products
-    for (const item of items) {
-      await Product.findByIdAndUpdate(item.product, {
-        $inc: { stock: -item.quantity },
-      });
-    }
-
-    const order = await Order.create({
-      customer: req.user._id,
-      items: enrichedItems,
-      totalAmount: finalTotal,
-      paymentStatus: 'paid',
-      paymentMethod: 'Razorpay',
+    const verification = await verifyRazorpayPayment({
       razorpayOrderId,
       razorpayPaymentId,
-      shippingAddress,
-      invoiceNumber,
-      courierName: 'Delhivery Express Logistics',
-      trackingNumber: trackingNum,
-      estimatedDelivery: estDelivery,
-      trackingTimeline: [
-        {
-          status: 'Order Placed',
-          title: 'Payment Confirmed & Order Placed',
-          description: appliedCouponCode
-            ? `Payment verified securely via Razorpay gateway (Promo ${appliedCouponCode} saved ₹${couponDiscount}).`
-            : 'Payment verified securely via Razorpay gateway.',
-          location: 'Central Order Processing Facility',
-          timestamp: new Date(),
-        },
-        {
-          status: 'Processing',
-          title: 'Order Transmitted to Merchant Store',
-          description: 'Vendor received fulfillment request and preparing package.',
-          location: 'Merchant Warehouse',
-          timestamp: new Date(Date.now() + 30 * 60 * 1000),
-        },
-      ],
+      razorpaySignature,
     });
 
-    if (appliedCouponCode) {
-      try {
-        await redeemCoupon(appliedCouponCode, req.user._id);
-      } catch (cErr) {
-        console.warn('Coupon redemption note:', cErr.message);
-      }
+    if (!verification.verified) {
+      return res.status(400).json({
+        success: false,
+        message: 'Razorpay payment verification failed. Please retry confirmation if money was debited.',
+      });
     }
 
-    try {
-      const invoiceUrl = await generateInvoice(order);
-      order.invoiceUrl = invoiceUrl;
-      await order.save();
-    } catch (invErr) {
-      console.warn('Invoice generation warning:', invErr.message);
+    const existingAfterApi = await findExistingPaidOrder(
+      verification.resolvedOrderId,
+      verification.resolvedPaymentId
+    );
+    if (existingAfterApi) {
+      return res.status(200).json({
+        success: true,
+        alreadySaved: true,
+        message: 'Order already verified and saved.',
+        order: existingAfterApi,
+      });
     }
 
-    // Automatically dispatch dropshipped DeoDap products for fulfillment
-    await autoDispatchDeoDapItems(order);
-    await dispatchOrderNotifications(order);
-    if (mongoose.connection.readyState === 1) {
-      await order.save();
+    const { status, order } = await createVerifiedRazorpayOrderRecord({
+      user: req.user,
+      items,
+      shippingAddress,
+      totalAmount,
+      couponCode,
+      resolvedOrderId: verification.resolvedOrderId,
+      resolvedPaymentId: verification.resolvedPaymentId,
+      resolvedSignature: verification.resolvedSignature,
+    });
+
+    res.status(status).json({
+      success: true,
+      message: 'Order placed successfully!',
+      order,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// @desc    Recover/confirm Razorpay order directly via Razorpay Orders API (handles modal retries or mobile UPI drops)
+// @route   POST /api/orders/recover-razorpay-order
+// @access  Private (Customer)
+exports.recoverRazorpayOrder = async (req, res, next) => {
+  try {
+    const { razorpayOrderId, razorpayPaymentId, items, shippingAddress, totalAmount, couponCode } = req.body;
+
+    if (!razorpayOrderId && !razorpayPaymentId) {
+      return res.status(400).json({ success: false, message: 'Razorpay Order ID is required.' });
     }
+
+    const existing = await findExistingPaidOrder(razorpayOrderId, razorpayPaymentId);
+    if (existing) {
+      return res.status(200).json({
+        success: true,
+        paid: true,
+        alreadySaved: true,
+        order: existing,
+      });
+    }
+
+    const apiCheck = await verifyRazorpayPaymentViaApi(razorpayOrderId, razorpayPaymentId);
+    if (!apiCheck.verified) {
+      return res.status(200).json({
+        success: false,
+        paid: false,
+        message: 'No captured payment found for this Razorpay order yet.',
+      });
+    }
+
+    const existingAfterApi = await findExistingPaidOrder(
+      apiCheck.resolvedOrderId,
+      apiCheck.resolvedPaymentId
+    );
+    if (existingAfterApi) {
+      return res.status(200).json({
+        success: true,
+        paid: true,
+        alreadySaved: true,
+        order: existingAfterApi,
+      });
+    }
+
+    if (!Array.isArray(items) || items.length === 0 || !shippingAddress) {
+      return res.status(400).json({
+        success: false,
+        paid: true,
+        message: 'Payment captured on Razorpay, but cart items or address were missing to create the order.',
+      });
+    }
+
+    const { order } = await createVerifiedRazorpayOrderRecord({
+      user: req.user,
+      items,
+      shippingAddress,
+      totalAmount,
+      couponCode,
+      resolvedOrderId: apiCheck.resolvedOrderId,
+      resolvedPaymentId: apiCheck.resolvedPaymentId,
+      resolvedSignature: '',
+    });
 
     res.status(201).json({
       success: true,
-      message: 'Order placed successfully!',
+      paid: true,
+      recovered: true,
+      message: 'Payment confirmed with Razorpay and order saved!',
       order,
     });
   } catch (err) {
@@ -749,6 +905,8 @@ exports.trackOrder = async (req, res, next) => {
       $or: [
         { invoiceNumber: { $regex: new RegExp(`^${cleanQuery}$`, 'i') } },
         { trackingNumber: { $regex: new RegExp(`^${cleanQuery}$`, 'i') } },
+        { razorpayOrderId: { $regex: new RegExp(`^${cleanQuery}$`, 'i') } },
+        { razorpayPaymentId: { $regex: new RegExp(`^${cleanQuery}$`, 'i') } },
         { 'items.trackingNumber': { $regex: new RegExp(`^${cleanQuery}$`, 'i') } },
       ],
     };
@@ -817,6 +975,8 @@ exports.getVendorOrders = async (req, res, next) => {
           shippingAddress: order.shippingAddress,
           paymentStatus: order.paymentStatus,
           paymentMethod: order.paymentMethod,
+          razorpayOrderId: order.razorpayOrderId || '',
+          razorpayPaymentId: order.razorpayPaymentId || '',
           items: order.items,
           vendorSubtotal: myTotal,
         };
@@ -848,6 +1008,8 @@ exports.getVendorOrders = async (req, res, next) => {
         shippingAddress: order.shippingAddress,
         paymentStatus: order.paymentStatus,
         paymentMethod: order.paymentMethod,
+        razorpayOrderId: order.razorpayOrderId || '',
+        razorpayPaymentId: order.razorpayPaymentId || '',
         items: myItems,
         vendorSubtotal: myTotal,
       };

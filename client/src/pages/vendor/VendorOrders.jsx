@@ -33,6 +33,7 @@ import {
 import { Link, useNavigate } from 'react-router-dom';
 import VendorLayout from '../../components/vendor/VendorLayout';
 import api from '../../services/api';
+import OrderPaymentIds from '../../components/OrderPaymentIds';
 import { useToast } from '../../context/ToastContext';
 
 const statusOptions = ['Processing', 'Shipped', 'Out for Delivery', 'Delivered', 'Cancelled'];
@@ -431,6 +432,9 @@ const VendorOrders = () => {
                       <span className="font-extrabold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
                         {order.paymentMethod === 'Wallet' ? 'SR Wallet' : 'Escrow Secured'}
                       </span>
+                    </div>
+                    <div className="w-full">
+                      <OrderPaymentIds order={order} />
                     </div>
                   </div>
 

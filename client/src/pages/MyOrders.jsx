@@ -25,6 +25,7 @@ import {
   Layers,
 } from 'lucide-react';
 import api from '../services/api';
+import OrderPaymentIds from '../components/OrderPaymentIds';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
@@ -284,6 +285,8 @@ const MyOrders = () => {
                         {order.deliveryStatus || 'Confirmed'}
                       </span>
                     </div>
+
+                    <OrderPaymentIds order={order} />
 
                     {/* Split Delivery Banner if Order contains multiple items from different sources */}
                     {order.items && order.items.length > 1 && (

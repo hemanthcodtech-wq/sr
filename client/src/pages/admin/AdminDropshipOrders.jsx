@@ -36,6 +36,7 @@ import {
 import { Link } from 'react-router-dom';
 import AdminLayout from '../../components/admin/AdminLayout';
 import api from '../../services/api';
+import OrderPaymentIds from '../../components/OrderPaymentIds';
 import { useToast } from '../../context/ToastContext';
 
 const AdminDropshipOrders = () => {
@@ -882,6 +883,9 @@ Payment Mode: ${order.paymentMethod === 'Cash on Delivery' ? 'Cash on Delivery (
                       <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
                         Payment: {order.paymentStatus || 'Paid'} ({order.paymentMethod || 'Online'})
                       </span>
+                      <div className="w-full">
+                        <OrderPaymentIds order={order} />
+                      </div>
                     </div>
 
                     <div className="flex items-center gap-2 flex-wrap justify-between sm:justify-end">

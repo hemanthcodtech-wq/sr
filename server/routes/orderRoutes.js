@@ -3,6 +3,7 @@ const router = express.Router();
 const {
   initiateCheckout,
   verifyAndCreateOrder,
+  recoverRazorpayOrder,
   createCodOrWalletOrder,
   getCustomerOrders,
   getOrderById,
@@ -19,6 +20,7 @@ const { protect, authorize } = require('../middleware/auth');
 
 router.post('/initiate-checkout', protect, initiateCheckout);
 router.post('/verify-and-create', protect, verifyAndCreateOrder);
+router.post('/recover-razorpay-order', protect, recoverRazorpayOrder);
 router.post('/cod-or-wallet-checkout', protect, createCodOrWalletOrder);
 router.get('/my-orders', protect, getCustomerOrders);
 router.get('/track/:query', trackOrder);

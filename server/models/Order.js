@@ -170,8 +170,14 @@ const orderSchema = new mongoose.Schema(
     razorpayOrderId: {
       type: String,
       default: '',
+      index: true,
     },
     razorpayPaymentId: {
+      type: String,
+      default: '',
+      index: true,
+    },
+    razorpaySignature: {
       type: String,
       default: '',
     },

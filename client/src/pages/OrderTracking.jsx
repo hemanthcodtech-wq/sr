@@ -23,6 +23,7 @@ import {
   Layers,
 } from 'lucide-react';
 import api from '../services/api';
+import OrderPaymentIds from '../components/OrderPaymentIds';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 
@@ -324,6 +325,7 @@ const OrderTracking = () => {
                   <div className="text-xl font-black text-slate-900 mt-2">
                     ₹{order.totalAmount?.toLocaleString('en-IN')}
                   </div>
+                  <OrderPaymentIds order={order} className="mt-2" />
                 </div>
 
                 <span className="px-3 py-1 rounded-md bg-amber-100 text-amber-900 font-bold text-xs border border-amber-300">

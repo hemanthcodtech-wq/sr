@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import confetti from 'canvas-confetti';
 import {
@@ -98,6 +98,19 @@ const Checkout = () => {
   const [orderSuccess, setOrderSuccess] = useState(null);
   const [showSimulatedModal, setShowSimulatedModal] = useState(false);
   const [pendingPaymentData, setPendingPaymentData] = useState(null);
+
+  const PENDING_ORDER_STORAGE_KEY = 'pending_razorpay_order_verify';
+  const [pendingConfirmOrder, setPendingConfirmOrder] = useState(() => {
+    try {
+      const saved = localStorage.getItem(PENDING_ORDER_STORAGE_KEY);
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
+  const paymentSuccessHandledRef = useRef(false);
+  const activeRazorpaySessionRef = useRef(null);
+  const autoRecoveredRef = useRef(false);
 
   const handleApplyCoupon = async (e, directCode = null) => {
     if (e && e.preventDefault) e.preventDefault();
@@ -248,6 +261,16 @@ const Checkout = () => {
       const { order, razorpayKeyId, isMock, validatedItems, totalAmount } = res.data;
 
       if (!isMock && window.Razorpay && razorpayKeyId && !razorpayKeyId.includes('placeholder')) {
+        paymentSuccessHandledRef.current = false;
+        activeRazorpaySessionRef.current = {
+          razorpayOrderId: order.id,
+          items: validatedItems,
+          shippingAddress,
+          totalAmount,
+          couponCode: appliedCoupon?.code || null,
+          hadFailure: false,
+        };
+
         const options = {
           key: razorpayKeyId,
           amount: order.amount || Math.round(totalAmount * 100),
@@ -256,6 +279,10 @@ const Checkout = () => {
           description: `Checkout for ${cartItems.length} items`,
           image: '/logo.png',
           order_id: order.id,
+          retry: {
+            enabled: true,
+            max_count: 4,
+          },
           prefill: {
             name: shippingAddress.fullName,
             email: user?.email || 'customer@example.com',
@@ -265,24 +292,76 @@ const Checkout = () => {
             color: '#0c2a5e',
           },
           handler: async (response) => {
+            paymentSuccessHandledRef.current = true;
             await finalizeOrder({
               items: validatedItems,
               shippingAddress,
               totalAmount,
-              razorpayOrderId: response.razorpay_order_id,
+              couponCode: appliedCoupon?.code || null,
+              razorpayOrderId: response.razorpay_order_id || order.id,
               razorpayPaymentId: response.razorpay_payment_id,
               razorpaySignature: response.razorpay_signature,
             });
           },
           modal: {
             ondismiss: () => {
-              setLoading(false);
-              info('Checkout cancelled');
+              // Brief delay so a succeeding handler firing alongside modal close settles first
+              setTimeout(async () => {
+                if (paymentSuccessHandledRef.current) return;
+
+                const session = activeRazorpaySessionRef.current;
+                if (session?.razorpayOrderId) {
+                  try {
+                    const recRes = await api.post('/orders/recover-razorpay-order', {
+                      razorpayOrderId: session.razorpayOrderId,
+                      items: session.items,
+                      shippingAddress: session.shippingAddress,
+                      totalAmount: session.totalAmount,
+                      couponCode: session.couponCode,
+                    });
+                    if (recRes.data?.success && recRes.data?.order) {
+                      paymentSuccessHandledRef.current = true;
+                      try {
+                        localStorage.removeItem(PENDING_ORDER_STORAGE_KEY);
+                      } catch {}
+                      setPendingConfirmOrder(null);
+                      clearCart();
+                      setOrderSuccess(recRes.data.order);
+                      success('Payment confirmed and order saved!');
+                      if (refreshUser) refreshUser();
+                      confetti({ particleCount: 100, spread: 70, origin: { y: 0.6 } });
+                      setLoading(false);
+                      return;
+                    }
+                  } catch (recErr) {
+                    console.warn('Razorpay dismiss recovery check:', recErr?.message);
+                  }
+                }
+
+                setLoading(false);
+                info(
+                  session?.hadFailure
+                    ? 'Payment was not completed. Please try again whenever ready.'
+                    : 'Checkout cancelled'
+                );
+              }, 250);
             },
           },
         };
 
         const rzp = new window.Razorpay(options);
+        rzp.on('payment.failed', (failResp) => {
+          // Keep the Razorpay modal open so the user can retry in the same window
+          if (activeRazorpaySessionRef.current) {
+            activeRazorpaySessionRef.current.hadFailure = true;
+          }
+          const desc = failResp?.error?.description;
+          info(
+            desc
+              ? `Payment failed (${desc}). Please retry inside the payment window.`
+              : 'Payment failed. You can retry directly in the payment window.'
+          );
+        });
         rzp.open();
       } else {
         // Simulated / Sandbox test checkout mode
@@ -303,31 +382,88 @@ const Checkout = () => {
   };
 
   const finalizeOrder = async (orderPayload) => {
-    try {
-      setLoading(true);
-      const res = await api.post('/orders/verify-and-create', {
-        ...orderPayload,
-        couponCode: appliedCoupon?.code || null,
-      });
-      if (res.data?.success) {
-        clearCart();
-        setOrderSuccess(res.data.order);
-        success('Order placed successfully! Merchants notified.');
-        if (refreshUser) refreshUser();
+    const payloadToSave = {
+      ...orderPayload,
+      couponCode: orderPayload.couponCode ?? appliedCoupon?.code ?? null,
+    };
 
-        confetti({
-          particleCount: 100,
-          spread: 70,
-          origin: { y: 0.6 },
-        });
+    try {
+      localStorage.setItem(PENDING_ORDER_STORAGE_KEY, JSON.stringify(payloadToSave));
+      setPendingConfirmOrder(payloadToSave);
+    } catch {}
+
+    setLoading(true);
+    let lastError = null;
+    try {
+      for (let attempt = 1; attempt <= 2; attempt += 1) {
+        try {
+          const res = await api.post('/orders/verify-and-create', payloadToSave);
+          if (res.data?.success && res.data?.order) {
+            try {
+              localStorage.removeItem(PENDING_ORDER_STORAGE_KEY);
+            } catch {}
+            setPendingConfirmOrder(null);
+            clearCart();
+            setOrderSuccess(res.data.order);
+            success(res.data.alreadySaved ? 'Order confirmed!' : 'Order placed successfully! Merchants notified.');
+            if (refreshUser) refreshUser();
+
+            confetti({
+              particleCount: 100,
+              spread: 70,
+              origin: { y: 0.6 },
+            });
+            return;
+          }
+        } catch (err) {
+          lastError = err;
+          const status = err?.response?.status;
+          const isRetryable = !status || status >= 500;
+          if (attempt === 1 && isRetryable) {
+            await new Promise((r) => setTimeout(r, 900));
+            continue;
+          }
+          break;
+        }
       }
-    } catch (err) {
-      error(err.response?.data?.message || 'Could not confirm order');
+
+      // Final recovery check via Razorpay Orders API in case signature mismatch happened on a retry
+      if (payloadToSave.razorpayOrderId && !String(payloadToSave.razorpayOrderId).startsWith('order_mock_')) {
+        try {
+          const recRes = await api.post('/orders/recover-razorpay-order', payloadToSave);
+          if (recRes.data?.success && recRes.data?.order) {
+            try {
+              localStorage.removeItem(PENDING_ORDER_STORAGE_KEY);
+            } catch {}
+            setPendingConfirmOrder(null);
+            clearCart();
+            setOrderSuccess(recRes.data.order);
+            success('Payment verified with Razorpay and order saved!');
+            if (refreshUser) refreshUser();
+            confetti({ particleCount: 100, spread: 70, origin: { y: 0.6 } });
+            return;
+          }
+        } catch (recErr) {
+          lastError = recErr;
+        }
+      }
+
+      error(
+        lastError?.response?.data?.message ||
+          'Payment succeeded on Razorpay, but confirming the order timed out. Click "Confirm & Save Order" below.'
+      );
     } finally {
       setLoading(false);
       setShowSimulatedModal(false);
     }
   };
+
+  useEffect(() => {
+    if (!orderSuccess && user && pendingConfirmOrder?.razorpayPaymentId && !autoRecoveredRef.current) {
+      autoRecoveredRef.current = true;
+      finalizeOrder(pendingConfirmOrder);
+    }
+  }, [user, orderSuccess, pendingConfirmOrder]);
 
   const handleSimulatedSuccess = async () => {
     if (!pendingPaymentData) return;
@@ -370,19 +506,51 @@ const Checkout = () => {
 
           {/* Reference Order Card */}
           <div className="rounded-2xl border border-slate-200/90 bg-white p-5 text-left text-xs space-y-3 shadow-2xs">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <div>
-                <div className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">ORDER ID</div>
-                <div className="font-mono font-black text-slate-800 text-xs sm:text-sm">
-                  {orderSuccess.invoiceNumber || orderSuccess._id}
+            <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-100">
+              <div className="space-y-1.5">
+                <div>
+                  <div className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">ORDER ID</div>
+                  <div className="font-mono font-black text-slate-800 text-xs sm:text-sm break-all">
+                    {orderSuccess._id}
+                  </div>
                 </div>
+                {orderSuccess.invoiceNumber && (
+                  <div className="text-[11px] font-mono text-slate-500">
+                    Invoice: <span className="font-bold text-slate-700">{orderSuccess.invoiceNumber}</span>
+                  </div>
+                )}
               </div>
-              <div className="text-right">
+              <div className="text-right shrink-0">
                 <div className="text-lg font-black text-slate-900">
                   ₹{orderSuccess.totalAmount?.toLocaleString('en-IN')}
                 </div>
               </div>
             </div>
+
+            {(orderSuccess.razorpayOrderId || orderSuccess.razorpayPaymentId) && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+                {orderSuccess.razorpayOrderId && (
+                  <div>
+                    <div className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">
+                      RAZORPAY ORDER ID
+                    </div>
+                    <div className="font-mono font-bold text-slate-800 text-[11px] break-all mt-0.5">
+                      {orderSuccess.razorpayOrderId}
+                    </div>
+                  </div>
+                )}
+                {orderSuccess.razorpayPaymentId && (
+                  <div>
+                    <div className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">
+                      RAZORPAY PAYMENT ID
+                    </div>
+                    <div className="font-mono font-bold text-emerald-700 text-[11px] break-all mt-0.5">
+                      {orderSuccess.razorpayPaymentId}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             <div className="space-y-2 text-slate-600">
               <div>
@@ -493,11 +661,36 @@ const Checkout = () => {
   if (cartItems.length === 0) {
     return (
       <div className="max-w-md mx-auto px-4 py-20 text-center space-y-4">
-        <Package className="w-12 h-12 text-slate-400 mx-auto" />
-        <h2 className="text-xl font-bold text-slate-800">Your shopping cart is empty</h2>
-        <Link to="/products" className="inline-block px-5 py-2.5 bg-[#0c2a5e] text-white text-xs font-bold rounded-xl">
-          Start Exploring Products
-        </Link>
+        {pendingConfirmOrder?.razorpayPaymentId ? (
+          <div className="p-5 rounded-2xl border border-amber-200 bg-amber-50 text-left space-y-3">
+            <div className="flex items-start gap-2.5">
+              <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+              <div className="text-xs text-amber-900 space-y-1">
+                <p className="font-black text-sm">Pending Razorpay Order Confirmation</p>
+                <p>Razorpay Payment ID: <span className="font-mono font-bold">{pendingConfirmOrder.razorpayPaymentId}</span></p>
+                {pendingConfirmOrder.razorpayOrderId && (
+                  <p>Razorpay Order ID: <span className="font-mono font-bold">{pendingConfirmOrder.razorpayOrderId}</span></p>
+                )}
+              </div>
+            </div>
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => finalizeOrder(pendingConfirmOrder)}
+              className="w-full py-2.5 px-4 bg-[#0c2a5e] text-white text-xs font-bold rounded-xl hover:bg-[#133b80] disabled:opacity-60 cursor-pointer"
+            >
+              {loading ? 'Confirming Order...' : 'Confirm & Save Paid Order'}
+            </button>
+          </div>
+        ) : (
+          <>
+            <Package className="w-12 h-12 text-slate-400 mx-auto" />
+            <h2 className="text-xl font-bold text-slate-800">Your shopping cart is empty</h2>
+            <Link to="/products" className="inline-block px-5 py-2.5 bg-[#0c2a5e] text-white text-xs font-bold rounded-xl">
+              Start Exploring Products
+            </Link>
+          </>
+        )}
       </div>
     );
   }
@@ -508,6 +701,29 @@ const Checkout = () => {
         <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">Checkout &amp; Delivery</h1>
         <p className="text-xs sm:text-sm text-slate-500 mt-1">Review saved delivery addresses, apply discount coupons, and complete payment</p>
       </div>
+
+      {pendingConfirmOrder?.razorpayPaymentId && (
+        <div className="p-4 sm:p-5 rounded-2xl border border-amber-300 bg-amber-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+            <div className="text-xs text-amber-950 space-y-0.5">
+              <p className="font-black text-sm">Payment received — complete order confirmation</p>
+              <p>
+                Razorpay Order: <span className="font-mono font-bold">{pendingConfirmOrder.razorpayOrderId || '—'}</span> · Payment:{' '}
+                <span className="font-mono font-bold">{pendingConfirmOrder.razorpayPaymentId}</span>
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => finalizeOrder(pendingConfirmOrder)}
+            className="px-4 py-2.5 bg-[#0c2a5e] text-white text-xs font-bold rounded-xl hover:bg-[#133b80] disabled:opacity-60 shrink-0 cursor-pointer"
+          >
+            {loading ? 'Confirming...' : 'Confirm & Save Order'}
+          </button>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Left Column: Delivery Address & Payment Method Form */}

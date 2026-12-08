@@ -31,6 +31,7 @@ import {
 } from 'lucide-react';
 import VendorLayout from '../../components/vendor/VendorLayout';
 import api from '../../services/api';
+import OrderPaymentIds from '../../components/OrderPaymentIds';
 import { useToast } from '../../context/ToastContext';
 
 const statusOptions = ['Processing', 'Shipped', 'Out for Delivery', 'Delivered', 'Cancelled'];
@@ -223,6 +224,7 @@ const VendorOrderDetail = () => {
                     })}
                   </span>
                 </div>
+                <OrderPaymentIds order={order} className="pt-1" />
               </div>
 
               <div className="flex flex-wrap items-center gap-2.5">

@@ -13,7 +13,7 @@ const {
   getStoreActivatedEmailTemplate,
   getReferralRewardEmailTemplate,
 } = require('../utils/sendEmail');
-const { createRazorpayOrder, verifyRazorpaySignature } = require('../config/razorpay');
+const { createRazorpayOrder, verifyRazorpayPayment } = require('../config/razorpay');
 const {
   mockPlans,
   mockUsers,
@@ -372,12 +372,43 @@ exports.verifyEnrollmentPayment = async (req, res, next) => {
   try {
     const { razorpayOrderId, razorpayPaymentId, razorpaySignature, planId } = req.body;
 
-    if (!verifyRazorpaySignature(razorpayOrderId, razorpayPaymentId, razorpaySignature)) {
-      return res.status(400).json({
-        success: false,
-        message: 'Razorpay payment signature verification failed.',
+    // Resolve store early for idempotency check
+    let store = mongoose.connection.readyState === 1
+      ? await Store.findOne({ vendor: req.user._id }).populate('activePlan')
+      : mockStores.find((s) => s.vendor === req.user._id || s.vendor?._id === req.user._id);
+
+    const existingPaidId = store?.paymentDetails?.razorpayPaymentId;
+    if (
+      store &&
+      razorpayPaymentId &&
+      existingPaidId === razorpayPaymentId &&
+      ['pending_admin_approval', 'approved'].includes(store.status)
+    ) {
+      return res.status(200).json({
+        success: true,
+        alreadySaved: true,
+        message: 'Enrollment payment already verified and recorded.',
+        store,
+        paymentDetails: store.paymentDetails,
       });
     }
+
+    const verification = await verifyRazorpayPayment({
+      razorpayOrderId,
+      razorpayPaymentId,
+      razorpaySignature,
+    });
+
+    if (!verification.verified) {
+      return res.status(400).json({
+        success: false,
+        message: 'Razorpay payment verification failed.',
+      });
+    }
+
+    const resolvedOrderId = verification.resolvedOrderId;
+    const resolvedPaymentId = verification.resolvedPaymentId;
+    const resolvedSignature = verification.resolvedSignature;
 
     const settings = await getSetting();
 
@@ -391,11 +422,6 @@ exports.verifyEnrollmentPayment = async (req, res, next) => {
         } catch (_) {}
       }
     }
-
-    // Resolve store
-    let store = mongoose.connection.readyState === 1
-      ? await Store.findOne({ vendor: req.user._id })
-      : mockStores.find((s) => s.vendor === req.user._id || s.vendor?._id === req.user._id);
 
     if (!plan && store && store.activePlan) {
       const storedId = store.activePlan._id || store.activePlan;
@@ -420,9 +446,9 @@ exports.verifyEnrollmentPayment = async (req, res, next) => {
     const planDurationDays = plan ? plan.durationDays : (settings.planDurationDays || 365);
 
     const paymentDetails = {
-      razorpayOrderId: razorpayOrderId || '',
-      razorpayPaymentId: razorpayPaymentId || '',
-      razorpaySignature: razorpaySignature || '',
+      razorpayOrderId: resolvedOrderId || '',
+      razorpayPaymentId: resolvedPaymentId || '',
+      razorpaySignature: resolvedSignature || '',
       paidAt: new Date(),
       amount: enrollmentFee,
       planId: plan ? plan._id : null,
@@ -492,8 +518,8 @@ exports.verifyEnrollmentPayment = async (req, res, next) => {
       store: store._id,
       plan: plan ? plan._id : null,
       amountPaid: enrollmentFee,
-      razorpayOrderId: razorpayOrderId || '',
-      razorpayPaymentId: razorpayPaymentId || '',
+      razorpayOrderId: resolvedOrderId || '',
+      razorpayPaymentId: resolvedPaymentId || '',
       startDate: new Date(),
       endDate: new Date(Date.now() + planDurationDays * 86400000),
       status: 'pending_admin_approval',

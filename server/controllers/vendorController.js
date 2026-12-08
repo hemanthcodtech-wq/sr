@@ -195,7 +195,7 @@ exports.submitMerchantApplication = async (req, res, next) => {
     }
 
     const userUpdate = {
-      role: 'vendor',
+      role: req.user.role === 'admin' ? 'admin' : 'vendor',
       store: store._id,
       name: ownerName || req.user.name,
       phone: phone || req.user.phone,
@@ -502,7 +502,7 @@ exports.verifyEnrollmentPayment = async (req, res, next) => {
 
     const updatedUser = await User.findByIdAndUpdate(
       req.user._id,
-      { role: 'vendor', store: store._id },
+      { role: req.user.role === 'admin' ? 'admin' : 'vendor', store: store._id },
       { new: true }
     ).populate('store');
 
@@ -655,7 +655,7 @@ exports.registerStoreWithPlan = async (req, res, next) => {
     });
 
     const updateData = {
-      role: 'vendor',
+      role: req.user.role === 'admin' ? 'admin' : 'vendor',
       store: store._id,
     };
 

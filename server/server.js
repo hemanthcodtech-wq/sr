@@ -8,8 +8,16 @@ const path = require('path');
 dotenv.config();
 
 // Connect to Database
+const mongoose = require('mongoose');
 const connectDB = require('./config/db');
+const ensureAdmin = require('./utils/ensureAdmin');
 connectDB();
+
+mongoose.connection.once('open', () => {
+  ensureAdmin().catch((err) => {
+    console.warn('[Admin Sync Note]:', err.message);
+  });
+});
 
 const app = express();
 

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Package,
@@ -8,8 +8,6 @@ import {
   Trash2,
   ExternalLink,
   SlidersHorizontal,
-  ChevronLeft,
-  ChevronRight,
   Store,
   Tag,
   Eye,
@@ -22,6 +20,7 @@ import {
   ShoppingBag,
 } from 'lucide-react';
 import AdminLayout from '../../components/admin/AdminLayout';
+import PaginationBar from '../../components/PaginationBar';
 import api from '../../services/api';
 import { useToast } from '../../context/ToastContext';
 
@@ -34,6 +33,8 @@ const AdminVendorProducts = () => {
   const [totalPages, setTotalPages] = useState(1);
   const [page, setPage] = useState(1);
   const limit = 12;
+  const topRef = useRef(null);
+  const isFirstSearchRef = useRef(true);
 
   // Filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -54,9 +55,16 @@ const AdminVendorProducts = () => {
 
   // Debounced search
   useEffect(() => {
+    if (isFirstSearchRef.current) {
+      isFirstSearchRef.current = false;
+      return;
+    }
     const timer = setTimeout(() => {
-      setPage(1);
-      fetchVendorProducts();
+      if (page !== 1) {
+        setPage(1);
+      } else {
+        fetchVendorProducts();
+      }
     }, 400);
     return () => clearTimeout(timer);
   }, [searchQuery]);
@@ -143,7 +151,7 @@ const AdminVendorProducts = () => {
       subtitle="Oversee, moderate, and inspect products uploaded directly by independent registered merchants"
       onRefresh={fetchVendorProducts}
     >
-      <div className="space-y-6 pb-12 font-sans animate-fadeIn">
+      <div ref={topRef} className="space-y-6 pb-12 font-sans animate-fadeIn">
         {/* Hero Banner */}
         <div className="bg-gradient-to-r from-purple-950 via-[#1e1b4b] to-indigo-950 rounded-3xl p-6 sm:p-8 text-white shadow-xl relative overflow-hidden border border-purple-500/20">
           <div className="absolute right-0 top-0 -mt-10 -mr-10 w-72 h-72 bg-purple-400/10 rounded-full blur-3xl pointer-events-none" />
@@ -383,52 +391,15 @@ const AdminVendorProducts = () => {
         )}
 
         {/* Pagination Bar */}
-        {totalPages > 1 && (
-          <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-2xs flex items-center justify-between flex-wrap gap-3">
-            <span className="text-xs text-slate-500 font-medium">
-              Showing page <b className="text-slate-800">{page}</b> of <b className="text-slate-800">{totalPages}</b> ({totalProducts} total products)
-            </span>
-
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                disabled={page === 1}
-                className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition flex items-center gap-1"
-              >
-                <ChevronLeft className="w-4 h-4" />
-                <span>Prev</span>
-              </button>
-
-              <div className="flex items-center gap-1">
-                {Array.from({ length: Math.min(5, totalPages) }, (_, idx) => {
-                  const num = idx + 1;
-                  return (
-                    <button
-                      key={num}
-                      onClick={() => setPage(num)}
-                      className={`w-8 h-8 rounded-xl text-xs font-bold transition ${
-                        page === num
-                          ? 'bg-purple-600 text-white shadow-2xs'
-                          : 'text-slate-600 hover:bg-slate-100'
-                      }`}
-                    >
-                      {num}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <button
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                disabled={page === totalPages}
-                className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition flex items-center gap-1"
-              >
-                <span>Next</span>
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        )}
+        <PaginationBar
+          page={page}
+          totalPages={totalPages}
+          totalItems={totalProducts}
+          itemLabel="products"
+          onPageChange={setPage}
+          scrollTargetRef={topRef}
+          activeClassName="bg-purple-600 text-white shadow-2xs"
+        />
 
         {/* Edit Modal */}
         {editModalOpen && selectedProduct && (

@@ -135,12 +135,12 @@ exports.getProducts = async (req, res, next) => {
       query.sourcePlatform = 'deodap';
     }
 
-    let sortOption = { createdAt: -1 };
-    if (sort === 'price-asc') sortOption = { price: 1 };
-    else if (sort === 'price-desc') sortOption = { price: -1 };
-    else if (sort === 'rating') sortOption = { rating: -1 };
-    else if (sort === 'stock-asc') sortOption = { stock: 1 };
-    else if (sort === 'stock-desc') sortOption = { stock: -1 };
+    let sortOption = { createdAt: -1, _id: -1 };
+    if (sort === 'price-asc') sortOption = { price: 1, _id: 1 };
+    else if (sort === 'price-desc') sortOption = { price: -1, _id: -1 };
+    else if (sort === 'rating') sortOption = { rating: -1, _id: -1 };
+    else if (sort === 'stock-asc') sortOption = { stock: 1, _id: 1 };
+    else if (sort === 'stock-desc') sortOption = { stock: -1, _id: -1 };
 
     const skip = (Number(page) - 1) * Number(limit);
 

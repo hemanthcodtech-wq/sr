@@ -11,6 +11,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import api from '../services/api';
+import { getS3ViewUrl } from '../utils/s3File';
 
 const Stores = () => {
   const [stores, setStores] = useState([]);
@@ -128,7 +129,7 @@ const Stores = () => {
                 {/* Store Banner */}
                 <div className="h-20 sm:h-28 w-full bg-slate-100 relative overflow-hidden">
                   <img
-                    src={store.banner || 'https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=800&auto=format&fit=crop&q=80'}
+                    src={getS3ViewUrl(store.banner) || 'https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=800&auto=format&fit=crop&q=80'}
                     alt={store.storeName}
                     className="w-full h-full object-cover group-hover:scale-105 transition duration-500"
                     loading="lazy"
@@ -155,7 +156,7 @@ const Stores = () => {
                     {/* Store Logo overlapping banner */}
                     <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-white border border-slate-200 overflow-hidden shadow-xs shrink-0 -mt-5 relative z-10">
                       <img
-                        src={store.logo || 'https://images.unsplash.com/photo-1544717305-2782549b5136?w=200&auto=format&fit=crop&q=80'}
+                        src={getS3ViewUrl(store.logo) || 'https://images.unsplash.com/photo-1544717305-2782549b5136?w=200&auto=format&fit=crop&q=80'}
                         alt={store.storeName}
                         className="w-full h-full object-cover"
                         loading="lazy"

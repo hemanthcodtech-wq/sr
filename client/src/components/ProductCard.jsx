@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ShoppingCart, Heart, Star, Store } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
+import { getS3ViewUrl } from '../utils/s3File';
 
 const ProductCard = ({ product, showVendorBadge = true, mobileCols = 4 }) => {
   const { addToCart, toggleWishlist, isInWishlist } = useCart();
@@ -18,10 +19,11 @@ const ProductCard = ({ product, showVendorBadge = true, mobileCols = 4 }) => {
 
   const inWishlist = isInWishlist(product._id);
 
-  const imageSrc =
+  const rawImageSrc =
     product.images && product.images.length > 0 && product.images[0]
       ? product.images[0]
       : product.image || '/logo.png';
+  const imageSrc = getS3ViewUrl(rawImageSrc) || '/logo.png';
 
   const vendorName =
     product.vendorName ||

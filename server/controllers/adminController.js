@@ -10,6 +10,8 @@ const PlatformSetting = require('../models/PlatformSetting');
 const WalletTransaction = require('../models/WalletTransaction');
 const Notification = require('../models/Notification');
 const { createNotification } = require('./notificationController');
+const { buildPlanSnapshot, getEffectiveStorePlan } = require('../utils/planSnapshot');
+const { distributeFiveLevelReferralCommission, REFERRAL_LEVEL_RATES } = require('../utils/referralCommission');
 const {
   sendEmail,
   generateMembershipInvoiceHtml,
@@ -28,100 +30,31 @@ const {
   mockNotifications,
 } = require('../config/mockStore');
 
-// Helper to credit referral bonus upon store approval/activation
+// Helper to credit 5-level referral commission upon store approval/activation (idempotent per store initial purchase)
 const creditReferralBonusIfNeeded = async (store, setting) => {
-  if (store.referralBonusCredited) return false;
-  if (!store.referralCodeUsed) return false;
+  if (!store) return false;
+  const purchaserUserId = store.vendor?._id || store.vendor;
+  const effectivePlan = getEffectiveStorePlan(store);
+  const planAmount = Number(store.enrollmentFeePaid || effectivePlan?.price || setting?.enrollmentFee || 0);
+  const planTitle = effectivePlan?.title || 'Merchant Store Plan';
 
-  const bonusAmount = setting?.referralBonusAmount || 500;
+  if (!purchaserUserId || planAmount <= 0) return false;
 
-  if (mongoose.connection.readyState !== 1) {
-    const referrer = mockUsers.find(
-      (u) => u.referralCode && u.referralCode.toUpperCase() === store.referralCodeUsed.toUpperCase()
-    );
-    if (referrer) {
-      referrer.walletBalance = (referrer.walletBalance || 0) + bonusAmount;
-      if (Array.isArray(mockTransactions)) {
-        mockTransactions.unshift({
-          _id: `tx_${Date.now()}`,
-          vendor: referrer._id,
-          type: 'referral_bonus',
-          amount: bonusAmount,
-          description: `Referral bonus for store approval: "${store.storeName}"`,
-          status: 'completed',
-          balanceAfter: referrer.walletBalance,
-          createdAt: new Date(),
-        });
-      }
-      store.referralBonusCredited = true;
-      try {
-        await createNotification({
-          recipient: referrer._id,
-          role: 'vendor',
-          type: 'vendor_referral',
-          title: '🤝 Vendor Referral Reward Credited!',
-          message: `₹${bonusAmount} referral bonus credited to your wallet for merchant invite "${store.storeName}"!`,
-          link: '/vendor/wallet',
-          metadata: { storeId: store._id, amount: bonusAmount },
-        });
-      } catch (_) {}
-      return { rewarded: true, referrer, bonusAmount };
-    }
-    return false;
-  }
-
-  const referrer = await User.findOne({
-    referralCode: store.referralCodeUsed.toUpperCase(),
-    _id: { $ne: store.vendor?._id || store.vendor },
+  const result = await distributeFiveLevelReferralCommission({
+    purchaserUserId,
+    store,
+    planAmount,
+    planTitle,
+    eventType: 'purchase',
+    eventReferenceId: `store_init_${store._id}`,
   });
 
-  if (referrer) {
-    referrer.walletBalance = (referrer.walletBalance || 0) + bonusAmount;
-    await referrer.save();
-
-    await WalletTransaction.create({
-      vendor: referrer._id,
-      type: 'referral_bonus',
-      amount: bonusAmount,
-      description: `Referral bonus for store approval: "${store.storeName}"`,
-      referenceId: store._id.toString(),
-      status: 'completed',
-      balanceAfter: referrer.walletBalance,
-    });
-
-    store.referralBonusCredited = true;
-    await store.save();
-
-    try {
-      await createNotification({
-        recipient: referrer._id,
-        role: 'vendor',
-        type: 'vendor_referral',
-        title: '🤝 Vendor Referral Reward Credited!',
-        message: `₹${bonusAmount} referral bonus credited to your wallet for merchant invite "${store.storeName}"!`,
-        link: '/vendor/wallet',
-        metadata: { storeId: store._id, amount: bonusAmount },
-      });
-    } catch (_) {}
-
-    // Send email notification to referrer
-    try {
-      await sendEmail({
-        to: referrer.email,
-        subject: `🎉 ₹${bonusAmount} Referral Bonus Credited to Your SR Marketplace Wallet!`,
-        text: `Congratulations! A merchant you referred ("${store.storeName}") has been approved. ₹${bonusAmount} has been credited to your wallet balance.`,
-        html: getReferralRewardEmailTemplate({
-          referrerName: referrer.name,
-          bonusAmount,
-          newWalletBalance: referrer.walletBalance,
-          referredStoreName: store.storeName,
-        }),
-      });
-    } catch (e) {
-      console.warn('[Referral Email Error]', e.message);
-    }
-
-    return { rewarded: true, referrer, bonusAmount };
+  if (result.distributedCount > 0) {
+    return {
+      rewarded: true,
+      distributedCount: result.distributedCount,
+      bonusAmount: result.totalDistributed,
+    };
   }
   return false;
 };
@@ -499,7 +432,10 @@ exports.getVendorFullDetails = async (req, res, next) => {
 exports.reviewMerchantApplication = async (req, res, next) => {
   try {
     const { action, notes } = req.body; // action: 'approve' | 'approve_and_activate' | 'reject'
-    const settings = (await PlatformSetting.findOne()) || mockSettings;
+    const settings =
+      mongoose.connection.readyState === 1
+        ? (await PlatformSetting.findOne()) || mockSettings
+        : mockSettings;
     const enrollmentFee = settings.enrollmentFee || 999;
     const planDurationDays = settings.planDurationDays || 365;
 
@@ -559,8 +495,9 @@ exports.reviewMerchantApplication = async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'Store application not found' });
     }
 
-    const effectiveFee = (store.activePlan && store.activePlan.price) || enrollmentFee;
-    const effectiveDuration = (store.activePlan && store.activePlan.durationDays) || planDurationDays;
+    const effectivePlan = getEffectiveStorePlan(store);
+    const effectiveFee = (effectivePlan && effectivePlan.price) || enrollmentFee;
+    const effectiveDuration = (effectivePlan && effectivePlan.durationDays) || planDurationDays;
 
     const isDirectActivate = action === 'approve_and_activate';
     const isAlreadyPaid = (store.enrollmentFeePaid || 0) > 0 || isDirectActivate;
@@ -590,6 +527,14 @@ exports.reviewMerchantApplication = async (req, res, next) => {
         planExpiresAt.setDate(planExpiresAt.getDate() + effectiveDuration);
         store.planExpiresAt = planExpiresAt;
 
+        if (effectivePlan && (!store.purchasedPlanSnapshot || !store.purchasedPlanSnapshot.title)) {
+          store.purchasedPlanSnapshot = buildPlanSnapshot(
+            effectivePlan,
+            store.feePaidAt || new Date(),
+            planExpiresAt
+          );
+        }
+
         // Activate any pending subscription
         await Subscription.findOneAndUpdate(
           { store: store._id },
@@ -605,7 +550,7 @@ exports.reviewMerchantApplication = async (req, res, next) => {
         const invoiceNumber = store.membershipInvoice?.invoiceNumber || `INV-SR-PLAN-${Date.now().toString().slice(-6)}-${Math.floor(1000 + Math.random() * 9000)}`;
         const paymentId = store.paymentDetails?.razorpayPaymentId || `RZP_VERIFIED_${Date.now().toString().slice(-6)}`;
         const feePaid = store.enrollmentFeePaid || effectiveFee || 999;
-        const planTitle = store.activePlan?.title || 'Merchant Store Enrollment Plan';
+        const planTitle = effectivePlan?.title || 'Merchant Store Enrollment Plan';
 
         store.membershipInvoice = {
           invoiceNumber,
@@ -709,7 +654,10 @@ exports.reviewMerchantApplication = async (req, res, next) => {
 exports.updateVendorStatus = async (req, res, next) => {
   try {
     const { status, extendDays, planExpiresAt: newPlanExpiry } = req.body;
-    const settings = (await PlatformSetting.findOne()) || mockSettings;
+    const settings =
+      mongoose.connection.readyState === 1
+        ? (await PlatformSetting.findOne()) || mockSettings
+        : mockSettings;
     const planDurationDays = settings.planDurationDays || 365;
 
     if (mongoose.connection.readyState !== 1) {
@@ -768,8 +716,17 @@ exports.updateVendorStatus = async (req, res, next) => {
       // Generate Tax/Membership Invoice for store activation
       const invoiceNumber = store.membershipInvoice?.invoiceNumber || `INV-SR-PLAN-${Date.now().toString().slice(-6)}-${Math.floor(1000 + Math.random() * 9000)}`;
       const paymentId = store.paymentDetails?.razorpayPaymentId || `RZP_VERIFIED_${Date.now().toString().slice(-6)}`;
-      const feePaid = store.enrollmentFeePaid || 999;
-      const planTitle = store.activePlan?.title || 'Merchant Store Enrollment Plan';
+      const effectivePlan = getEffectiveStorePlan(store);
+      const feePaid = store.enrollmentFeePaid || effectivePlan?.price || 999;
+      const planTitle = effectivePlan?.title || 'Merchant Store Enrollment Plan';
+
+      if (effectivePlan && (!store.purchasedPlanSnapshot || !store.purchasedPlanSnapshot.title)) {
+        store.purchasedPlanSnapshot = buildPlanSnapshot(
+          effectivePlan,
+          store.feePaidAt || new Date(),
+          store.planExpiresAt
+        );
+      }
 
       store.membershipInvoice = {
         invoiceNumber,
@@ -1110,6 +1067,213 @@ exports.getAdminCommissionLedger = async (req, res, next) => {
       adminWalletBalance: admin?.walletBalance || 0,
       totalDropshipCommission,
       transactionCount: transactions.length,
+      transactions,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// @desc    Get full Admin Transaction Analysis & 5-Level Referral Analysis + Vendor Wallet Balances
+// @route   GET /api/admin/wallet-referral-analytics
+// @access  Private (Admin)
+exports.getWalletAndReferralAnalytics = async (req, res, next) => {
+  try {
+    const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+
+    let transactions = [];
+    let vendorUsers = [];
+    let stores = [];
+    let settlements = [];
+
+    if (mongoose.connection.readyState === 1) {
+      [transactions, vendorUsers, stores, settlements] = await Promise.all([
+        WalletTransaction.find()
+          .populate('vendor', 'name email phone referralCode walletBalance')
+          .populate('referredVendor', 'name email referralCode')
+          .sort({ createdAt: -1 })
+          .lean(),
+        User.find({ $or: [{ role: 'vendor' }, { walletBalance: { $gt: 0 } }] })
+          .select('name email phone referralCode referredBy walletBalance store createdAt')
+          .lean(),
+        Store.find()
+          .select('vendor storeName phone status bankDetails activePlan purchasedPlanSnapshot enrollmentFeePaid planExpiresAt referralCodeUsed')
+          .populate('activePlan', 'title price durationDays')
+          .lean(),
+        Settlement.find().select('vendor amount status').lean(),
+      ]);
+    } else {
+      transactions = mockTransactions || [];
+      vendorUsers = (mockUsers || []).filter((u) => u.role === 'vendor' || (u.walletBalance || 0) > 0);
+      stores = mockStores || [];
+      settlements = mockSettlements || [];
+    }
+
+    const storeByVendorId = new Map();
+    for (const s of stores) {
+      const vid = String(s.vendor?._id || s.vendor || '');
+      if (vid) storeByVendorId.set(vid, s);
+    }
+
+    // Build direct referral count per user
+    const directCountByUserId = new Map();
+    for (const u of vendorUsers) {
+      if (u.referredBy) {
+        const pid = String(u.referredBy);
+        directCountByUserId.set(pid, (directCountByUserId.get(pid) || 0) + 1);
+      }
+    }
+
+    // Aggregate transaction & 5-level referral analytics
+    const levelStats = new Map(
+      REFERRAL_LEVEL_RATES.map((r) => [
+        r.level,
+        {
+          level: r.level,
+          percentage: r.percentage,
+          txCount: 0,
+          totalAmount: 0,
+          purchaseCount: 0,
+          purchaseAmount: 0,
+          renewalCount: 0,
+          renewalAmount: 0,
+        },
+      ])
+    );
+
+    const referralEarnedByVendorId = new Map();
+    const settledByVendorId = new Map();
+    const orderEarnedByVendorId = new Map();
+    const purchaseCountByReferrerId = new Map();
+    const renewalCountByReferrerId = new Map();
+
+    let totalReferralCommissionPaid = 0;
+    let initialPurchaseReferralTotal = 0;
+    let renewalReferralTotal = 0;
+    let totalOrderEarningsCredited = 0;
+    let totalDropshipCommission = 0;
+    let totalCredits = 0;
+    let totalDebits = 0;
+
+    for (const tx of transactions) {
+      const amt = Number(tx.amount || 0);
+      const vid = String(tx.vendor?._id || tx.vendor || '');
+      if (amt >= 0) totalCredits = round2(totalCredits + amt);
+      else totalDebits = round2(totalDebits + Math.abs(amt));
+
+      if (tx.type === 'referral_bonus' && tx.status === 'completed') {
+        totalReferralCommissionPaid = round2(totalReferralCommissionPaid + amt);
+        referralEarnedByVendorId.set(vid, round2((referralEarnedByVendorId.get(vid) || 0) + amt));
+
+        const isRenewal = tx.eventType === 'renewal' || /renewal/i.test(tx.description || '');
+        if (isRenewal) {
+          renewalReferralTotal = round2(renewalReferralTotal + amt);
+          renewalCountByReferrerId.set(vid, (renewalCountByReferrerId.get(vid) || 0) + 1);
+        } else {
+          initialPurchaseReferralTotal = round2(initialPurchaseReferralTotal + amt);
+          purchaseCountByReferrerId.set(vid, (purchaseCountByReferrerId.get(vid) || 0) + 1);
+        }
+
+        const lvl = levelStats.has(tx.referralLevel) ? tx.referralLevel : 1;
+        const stat = levelStats.get(lvl);
+        stat.txCount += 1;
+        stat.totalAmount = round2(stat.totalAmount + amt);
+        if (isRenewal) {
+          stat.renewalCount += 1;
+          stat.renewalAmount = round2(stat.renewalAmount + amt);
+        } else {
+          stat.purchaseCount += 1;
+          stat.purchaseAmount = round2(stat.purchaseAmount + amt);
+        }
+      } else if (tx.type === 'order_earning' && amt > 0) {
+        totalOrderEarningsCredited = round2(totalOrderEarningsCredited + amt);
+        orderEarnedByVendorId.set(vid, round2((orderEarnedByVendorId.get(vid) || 0) + amt));
+      } else if (tx.type === 'dropship_commission' && amt > 0) {
+        totalDropshipCommission = round2(totalDropshipCommission + amt);
+      }
+    }
+
+    let totalSettledPayouts = 0;
+    let pendingSettlementAmount = 0;
+    let pendingSettlementCount = 0;
+    for (const stl of settlements) {
+      const amt = Number(stl.amount || 0);
+      const vid = String(stl.vendor?._id || stl.vendor || '');
+      if (stl.status === 'completed') {
+        totalSettledPayouts = round2(totalSettledPayouts + amt);
+        settledByVendorId.set(vid, round2((settledByVendorId.get(vid) || 0) + amt));
+      } else if (stl.status === 'pending' || stl.status === 'requested') {
+        pendingSettlementAmount = round2(pendingSettlementAmount + amt);
+        pendingSettlementCount += 1;
+      }
+    }
+
+    const totalWalletLiability = round2(
+      vendorUsers.reduce((sum, u) => sum + Number(u.walletBalance || 0), 0)
+    );
+
+    const vendorWallets = vendorUsers
+      .map((u) => {
+        const uid = String(u._id);
+        const st = storeByVendorId.get(uid);
+        const effectivePlan = st?.purchasedPlanSnapshot?.title ? st.purchasedPlanSnapshot : st?.activePlan;
+        const referralEarned = referralEarnedByVendorId.get(uid) || 0;
+        const orderEarned = orderEarnedByVendorId.get(uid) || 0;
+        const settledTotal = settledByVendorId.get(uid) || 0;
+        const balance = round2(u.walletBalance || 0);
+        return {
+          vendorId: u._id,
+          name: u.name,
+          email: u.email,
+          phone: u.phone || st?.phone || '',
+          referralCode: u.referralCode || '',
+          storeId: st?._id || null,
+          storeName: st?.storeName || `${u.name}'s Store`,
+          storeStatus: st?.status || 'none',
+          planTitle: effectivePlan?.title || '',
+          bankDetails: st?.bankDetails || {},
+          walletBalance: balance,
+          referralEarned,
+          orderEarned,
+          settledTotal,
+          directReferralsCount: directCountByUserId.get(uid) || 0,
+          purchaseCommissionCount: purchaseCountByReferrerId.get(uid) || 0,
+          renewalCommissionCount: renewalCountByReferrerId.get(uid) || 0,
+        };
+      })
+      .filter((v) => v.walletBalance > 0 || v.referralEarned > 0 || v.settledTotal > 0 || v.directReferralsCount > 0)
+      .sort((a, b) => b.walletBalance - a.walletBalance || b.referralEarned - a.referralEarned);
+
+    const topReferrers = [...vendorWallets]
+      .filter((v) => v.referralEarned > 0 || v.directReferralsCount > 0)
+      .sort((a, b) => b.referralEarned - a.referralEarned || b.directReferralsCount - a.directReferralsCount);
+
+    const referralTransactions = transactions.filter((t) => t.type === 'referral_bonus');
+
+    res.status(200).json({
+      success: true,
+      summary: {
+        totalWalletLiability,
+        totalReferralCommissionPaid,
+        initialPurchaseReferralTotal,
+        renewalReferralTotal,
+        totalOrderEarningsCredited,
+        totalDropshipCommission,
+        totalSettledPayouts,
+        pendingSettlementAmount,
+        pendingSettlementCount,
+        totalCredits,
+        totalDebits,
+        totalTransactionsCount: transactions.length,
+        referralTransactionsCount: referralTransactions.length,
+      },
+      vendorWallets,
+      referralAnalytics: {
+        commissionRates: REFERRAL_LEVEL_RATES,
+        levelBreakdown: Array.from(levelStats.values()),
+        topReferrers,
+        referralTransactions,
+      },
       transactions,
     });
   } catch (err) {

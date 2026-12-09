@@ -90,7 +90,7 @@ const Register = () => {
   const navigate = useNavigate();
   const location = useLocation();
 
-  // Pick up ?ref= query parameter from URL if present
+  // Pick up ?ref= and ?role= query parameters (or route state) on mount/navigation
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     const refParam = params.get('ref') || params.get('referral');
@@ -98,7 +98,22 @@ const Register = () => {
       setReferralCode(refParam.toUpperCase());
       setShowReferralInput(true);
     }
-  }, [location.search]);
+
+    const roleParam = (
+      params.get('role') ||
+      params.get('type') ||
+      params.get('accountType') ||
+      location.state?.role ||
+      ''
+    )
+      .trim()
+      .toLowerCase();
+    if (roleParam === 'vendor' || roleParam === 'merchant' || roleParam === 'seller') {
+      setRole('vendor');
+    } else if (roleParam === 'customer') {
+      setRole('customer');
+    }
+  }, [location.search, location.state]);
 
   // Handle Aadhaar File Selection
   const handleAadhaarChange = (file) => {

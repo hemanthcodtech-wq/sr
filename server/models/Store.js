@@ -99,6 +99,17 @@ const storeSchema = new mongoose.Schema(
       ref: 'Plan',
       default: null,
     },
+    purchasedPlanSnapshot: {
+      planId: { type: mongoose.Schema.Types.ObjectId, default: null },
+      title: { type: String, default: '' },
+      price: { type: Number, default: 0 },
+      durationDays: { type: Number, default: 365 },
+      productLimit: { type: Number, default: 500 },
+      features: [{ type: String }],
+      badge: { type: String, default: '' },
+      purchasedAt: { type: Date, default: null },
+      expiresAt: { type: Date, default: null },
+    },
     planExpiresAt: {
       type: Date,
       default: null,
@@ -175,6 +186,33 @@ storeSchema.post('findOneAndDelete', async function (doc) {
       });
     } catch (_) {}
   }
+});
+
+// Preserve purchased plan details in API responses even if the referenced Plan was edited or deleted
+storeSchema.set('toJSON', {
+  virtuals: true,
+  transform: (_doc, ret) => {
+    if (ret.purchasedPlanSnapshot && ret.purchasedPlanSnapshot.title) {
+      const existingPlanId =
+        ret.purchasedPlanSnapshot.planId ||
+        (ret.activePlan && typeof ret.activePlan === 'object'
+          ? ret.activePlan._id
+          : ret.activePlan) ||
+        null;
+
+      ret.activePlan = {
+        _id: existingPlanId,
+        title: ret.purchasedPlanSnapshot.title,
+        price: ret.purchasedPlanSnapshot.price,
+        durationDays: ret.purchasedPlanSnapshot.durationDays,
+        productLimit: ret.purchasedPlanSnapshot.productLimit,
+        features: ret.purchasedPlanSnapshot.features || [],
+        badge: ret.purchasedPlanSnapshot.badge || '',
+        isPurchasedSnapshot: true,
+      };
+    }
+    return ret;
+  },
 });
 
 // Compound Indexes for Performance

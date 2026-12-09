@@ -52,9 +52,9 @@ const Cart = () => {
   }
 
   return (
-    <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 select-none">
+    <div className="w-full max-w-[1920px] mx-auto px-4 sm:px-6 lg:px-10 2xl:px-14 py-6 sm:py-8 space-y-6 select-none">
       {/* Page Header */}
-      <div className="flex items-center justify-between pb-4 border-b border-slate-200">
+      <div className="flex items-center justify-between gap-4 pb-4 border-b border-slate-200">
         <div>
           <div className="flex items-center gap-2 text-xs text-slate-500 mb-1">
             <Link to="/" className="hover:text-purple-600">Home</Link>
@@ -77,7 +77,7 @@ const Cart = () => {
         </button>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
         {/* Cart Items List */}
         <div className="lg:col-span-8 space-y-4">
           {cartItems.map(({ product, quantity, store }) => {
@@ -95,7 +95,7 @@ const Cart = () => {
             return (
               <div
                 key={product._id}
-                className="bg-white p-4 sm:p-5 rounded-3xl border border-slate-200/90 glow-card transition duration-200 flex flex-col sm:flex-row items-start sm:items-center gap-4 justify-between"
+                className="bg-white p-4 sm:p-5 rounded-3xl border border-slate-200/90 shadow-2xs hover:shadow-md hover:border-slate-300 transition duration-200 flex flex-col sm:flex-row items-start sm:items-center gap-4 justify-between"
               >
                 {/* Item Thumbnail & Basic Info */}
                 <div className="flex items-center gap-4 w-full sm:flex-1 sm:min-w-0">
@@ -202,8 +202,8 @@ const Cart = () => {
         </div>
 
         {/* Order Summary Box */}
-        <div className="lg:col-span-4">
-          <div className="bg-white p-6 rounded-3xl border border-slate-200/90 glow-card space-y-5 sticky top-24">
+        <div className="lg:col-span-4 lg:sticky lg:top-32 lg:self-start">
+          <div className="bg-white p-6 rounded-3xl border border-slate-200/90 shadow-sm space-y-5">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h2 className="text-base font-black text-slate-900">Order Summary</h2>
               <span className="text-xs font-extrabold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-lg border border-purple-200">

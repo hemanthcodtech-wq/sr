@@ -24,6 +24,7 @@ import HeroCarousel from '../components/HeroCarousel';
 import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
 import api from '../services/api';
+import { getS3ViewUrl } from '../utils/s3File';
 
 const categoryBgColors = [
   'bg-[#e8f0fe] border-blue-200/60',
@@ -171,7 +172,7 @@ const Home = () => {
       name: cat.name,
       query: cat.name,
       bgColor: categoryBgColors[idx % categoryBgColors.length],
-      img: cat.img || '/logo.png',
+      img: getS3ViewUrl(cat.img) || '/logo.png',
     }));
   }, [categoryStats]);
 
@@ -183,7 +184,7 @@ const Home = () => {
         id: s._id,
         name: s.storeName,
         productsCount: `${s.productCount ?? 0} Products`,
-        logo: s.logo || '',
+        logo: getS3ViewUrl(s.logo || ''),
         rating: Number(s.rating || 0),
         badge: (s.storeName || 'ST').substring(0, 2).toUpperCase(),
         link: `/stores/${vendorId}`,
@@ -191,31 +192,25 @@ const Home = () => {
     });
   }, [stores]);
 
-  // Looping vendors list only when multiple real stores exist
-  const infiniteVendors = useMemo(() => {
-    if (displayVendors.length <= 1) return displayVendors;
-    return [...displayVendors, ...displayVendors];
-  }, [displayVendors]);
+  // Show each verified store once (no duplicate entries)
+  const infiniteVendors = displayVendors;
 
-  // Continuous silky smooth auto-scroll for Verified Marketplace Stores
+  // Gentle auto-scroll only when the carousel overflows horizontally
   useEffect(() => {
     const el = storesContainerRef.current;
     if (!el || isStorePaused || !infiniteVendors || infiniteVendors.length <= 1) return;
+    if (el.scrollWidth <= el.clientWidth + 4) return;
 
     let animId;
     let lastTime = performance.now();
-    const speed = 1.4; // increased scrolling speed (~85-90px per second)
+    const speed = 1.1;
 
     const scrollLoop = (now) => {
       const delta = (now - lastTime) / 16.67;
       lastTime = now;
 
       if (!isStorePaused && el) {
-        const halfWidth = el.scrollWidth / 2;
-        if (halfWidth > 0 && el.scrollLeft >= halfWidth) {
-          // Seamless wrapping without any visual jump
-          el.scrollLeft = el.scrollLeft - halfWidth;
-        } else if (el.scrollLeft + el.clientWidth >= el.scrollWidth - 2) {
+        if (el.scrollLeft + el.clientWidth >= el.scrollWidth - 2) {
           el.scrollLeft = 0;
         } else {
           el.scrollLeft += speed * Math.min(delta, 2);
@@ -688,7 +683,7 @@ const Home = () => {
                         </div>
 
                         <Link
-                          to="/vendor/register"
+                          to="/register?role=vendor"
                           className="lg:w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 sm:px-5 sm:py-3 rounded-lg sm:rounded-xl bg-gradient-to-r from-amber-400 to-yellow-300 hover:from-amber-300 hover:to-yellow-200 text-slate-950 font-black text-xs sm:text-sm shadow-lg hover:shadow-amber-400/30 transition-all duration-200 active:scale-95 whitespace-nowrap"
                         >
                           <span>Become a Seller</span>

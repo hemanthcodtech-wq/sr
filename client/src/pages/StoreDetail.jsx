@@ -23,6 +23,7 @@ import {
 import api from '../services/api';
 import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
+import { getS3ViewUrl } from '../utils/s3File';
 
 const StoreDetail = () => {
   const { id } = useParams();
@@ -172,7 +173,7 @@ const StoreDetail = () => {
           <div className="flex items-center gap-4 sm:gap-5">
             <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-white p-1 shadow-md border-2 border-slate-100 ring-1 ring-slate-200/80 overflow-hidden shrink-0 relative group">
               <img
-                src={store.logo || 'https://images.unsplash.com/photo-1544717305-2782549b5136?w=200&auto=format&fit=crop&q=80'}
+                src={getS3ViewUrl(store.logo) || 'https://images.unsplash.com/photo-1544717305-2782549b5136?w=200&auto=format&fit=crop&q=80'}
                 alt={store.storeName}
                 className="w-full h-full object-cover rounded-xl"
               />

@@ -28,6 +28,24 @@ const walletTransactionSchema = new mongoose.Schema(
     referenceId: {
       type: String,
       default: '',
+      index: true,
+    },
+    referralLevel: {
+      type: Number,
+      default: null,
+    },
+    referralRate: {
+      type: Number,
+      default: null,
+    },
+    referredVendor: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    eventType: {
+      type: String,
+      default: '',
     },
     balanceAfter: {
       type: Number,

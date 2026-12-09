@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const Plan = require('../models/Plan');
 const { mockPlans } = require('../config/mockStore');
+const { snapshotPlanForExistingBuyers } = require('../utils/planSnapshot');
 
 // @desc    Get all active subscription plans
 // @route   GET /api/plans
@@ -116,28 +117,49 @@ exports.createPlan = async (req, res, next) => {
   }
 };
 
-// @desc    Update subscription plan
-// @route   PUT /api/plans/:id
+// @desc    Update subscription plan (snapshots existing purchasers first so their benefits stay intact)
+// @route   PUT /api/plans/:id | PUT /api/plans/admin/:id
 // @access  Private (Admin)
 exports.updatePlan = async (req, res, next) => {
   try {
+    const updatePayload = {};
+    if (req.body.title !== undefined) updatePayload.title = String(req.body.title).trim();
+    if (req.body.price !== undefined) updatePayload.price = Number(req.body.price);
+    if (req.body.durationDays !== undefined) updatePayload.durationDays = Number(req.body.durationDays);
+    if (req.body.description !== undefined) updatePayload.description = req.body.description;
+    if (req.body.productLimit !== undefined) updatePayload.productLimit = Number(req.body.productLimit) || 50;
+    if (req.body.badge !== undefined) updatePayload.badge = req.body.badge;
+    if (req.body.isActive !== undefined) updatePayload.isActive = Boolean(req.body.isActive);
+    if (req.body.features !== undefined) {
+      updatePayload.features = Array.isArray(req.body.features)
+        ? req.body.features
+        : String(req.body.features)
+            .split(',')
+            .map((f) => f.trim())
+            .filter(Boolean);
+    }
+
     if (mongoose.connection.readyState !== 1) {
       const idx = mockPlans.findIndex((p) => p._id === req.params.id);
       if (idx !== -1) {
-        mockPlans[idx] = { ...mockPlans[idx], ...req.body };
+        mockPlans[idx] = { ...mockPlans[idx], ...updatePayload };
         return res.status(200).json({ success: true, plan: mockPlans[idx] });
       }
       return res.status(404).json({ success: false, message: 'Plan not found' });
     }
 
-    const plan = await Plan.findByIdAndUpdate(req.params.id, req.body, {
+    const existingPlan = await Plan.findById(req.params.id);
+    if (!existingPlan) {
+      return res.status(404).json({ success: false, message: 'Plan not found' });
+    }
+
+    // Freeze original plan benefits for vendors who already purchased before applying edits
+    await snapshotPlanForExistingBuyers(existingPlan);
+
+    const plan = await Plan.findByIdAndUpdate(req.params.id, updatePayload, {
       new: true,
       runValidators: true,
     });
-
-    if (!plan) {
-      return res.status(404).json({ success: false, message: 'Plan not found' });
-    }
 
     res.status(200).json({
       success: true,
@@ -148,8 +170,8 @@ exports.updatePlan = async (req, res, next) => {
   }
 };
 
-// @desc    Delete subscription plan
-// @route   DELETE /api/plans/:id
+// @desc    Delete subscription plan (existing purchasers retain full snapshot & access)
+// @route   DELETE /api/plans/:id | DELETE /api/plans/admin/:id
 // @access  Private (Admin)
 exports.deletePlan = async (req, res, next) => {
   try {
@@ -162,14 +184,19 @@ exports.deletePlan = async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'Plan not found' });
     }
 
-    const plan = await Plan.findByIdAndDelete(req.params.id);
-    if (!plan) {
+    const existingPlan = await Plan.findById(req.params.id);
+    if (!existingPlan) {
       return res.status(404).json({ success: false, message: 'Plan not found' });
     }
 
+    // Preserve full purchased plan & benefits snapshot for existing subscribers before removing plan
+    await snapshotPlanForExistingBuyers(existingPlan);
+
+    await Plan.findByIdAndDelete(req.params.id);
+
     res.status(200).json({
       success: true,
-      message: 'Plan deleted successfully',
+      message: 'Plan deleted successfully. Existing purchasers retain their active benefits.',
     });
   } catch (err) {
     next(err);

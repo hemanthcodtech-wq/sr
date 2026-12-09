@@ -11,6 +11,7 @@ const {
   settleVendorWallet,
   getVendorFullDetails,
   getAdminCommissionLedger,
+  getWalletAndReferralAnalytics,
   updateVendorCatalogAccess,
   deleteVendorStore,
 } = require('../controllers/adminController');
@@ -19,6 +20,7 @@ const { runPlanExpirySweeper } = require('../services/planSweeperService');
 
 router.get('/dashboard-stats', protect, authorize('admin'), getDashboardStats);
 router.get('/commissions', protect, authorize('admin'), getAdminCommissionLedger);
+router.get('/wallet-referral-analytics', protect, authorize('admin'), getWalletAndReferralAnalytics);
 router.get('/applications', protect, authorize('admin'), getMerchantApplications);
 router.put('/applications/:storeId/review', protect, authorize('admin'), reviewMerchantApplication);
 router.get('/vendors', protect, authorize('admin'), getAllVendors);

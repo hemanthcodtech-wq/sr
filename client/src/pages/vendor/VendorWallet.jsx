@@ -61,7 +61,7 @@ const VendorWallet = () => {
   };
 
   const referralCode = walletData?.referralCode || user?.referralCode || 'VEND-BZUWC5';
-  const referralLink = `${window.location.origin}/vendor/register?ref=${referralCode}`;
+  const referralLink = `${window.location.origin}/register?role=vendor&ref=${referralCode}`;
 
   const copyCode = () => {
     navigator.clipboard.writeText(referralCode);
@@ -122,7 +122,22 @@ const VendorWallet = () => {
   const walletBalance = walletData?.walletBalance || 0;
   const transactions = walletData?.transactions || [];
   const referrals = walletData?.referrals || [];
-  const bonusPerVendor = walletData?.referralBonusPerStore || 500;
+  const totalReferralEarnings = walletData?.totalReferralEarnings ?? 0;
+  const commissionRates = walletData?.commissionRates || [
+    { level: 1, percentage: 8 },
+    { level: 2, percentage: 6 },
+    { level: 3, percentage: 3 },
+    { level: 4, percentage: 2 },
+    { level: 5, percentage: 1 },
+  ];
+  const levelsSummary = walletData?.levelsSummary || commissionRates.map((r) => ({ ...r, referralCount: 0, totalEarned: 0 }));
+  const levelBarColors = [
+    'bg-blue-600',
+    'bg-emerald-600',
+    'bg-amber-500',
+    'bg-purple-600',
+    'bg-pink-600',
+  ];
 
   return (
     <VendorLayout
@@ -189,14 +204,42 @@ const VendorWallet = () => {
             <div className="space-y-2">
               <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-blue-100/80 text-blue-700 text-xs font-bold border border-blue-200/60">
                 <Gift className="w-3.5 h-3.5" />
-                <span>Partner Referral Program</span>
+                <span>5-Level Partner Referral Commission Plan</span>
               </div>
               <h2 className="text-xl sm:text-2xl font-bold text-slate-900 leading-snug tracking-tight">
-                Earn <span className="text-blue-600">₹{bonusPerVendor} Bonus</span> for every verified merchant you invite!
+                Earn <span className="text-blue-600">8% to 1%</span> across 5 levels on every purchase &amp; renewal!
               </h2>
               <p className="text-xs text-slate-500 leading-relaxed max-w-xl font-medium">
-                When fellow sellers onboard using your referral link and activate their store subscription, ₹{bonusPerVendor} is credited directly into your wallet.
+                Refer unlimited merchants (N referrals). Earn <strong>8%</strong> on Level 1, <strong>6%</strong> on Level 2, <strong>3%</strong> on Level 3, <strong>2%</strong> on Level 4, and <strong>1%</strong> on Level 5 — both on initial plan purchase and every renewal.
               </p>
+            </div>
+
+            {/* 5-Level Commission Breakdown Bars */}
+            <div className="grid grid-cols-1 sm:grid-cols-5 gap-2.5 pt-1">
+              {levelsSummary.map((lvl, idx) => {
+                const barWidth = Math.min(100, Math.round((lvl.percentage / 8) * 100));
+                return (
+                  <div
+                    key={lvl.level}
+                    className="p-2.5 rounded-2xl bg-white/95 border border-slate-200/80 shadow-2xs space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between text-[11px] font-black text-slate-800">
+                      <span>Level {lvl.level}</span>
+                      <span className="text-blue-700">{lvl.percentage}%</span>
+                    </div>
+                    <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full rounded-full ${levelBarColors[idx % levelBarColors.length]}`}
+                        style={{ width: `${barWidth}%` }}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between text-[10px] text-slate-500 font-semibold">
+                      <span>{lvl.referralCount} stores</span>
+                      <span className="text-emerald-700 font-bold">₹{(lvl.totalEarned || 0).toLocaleString('en-IN')}</span>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
 
             {/* Referral Code & Copy Controls */}
@@ -236,26 +279,31 @@ const VendorWallet = () => {
               <div className="flex items-center gap-2">
                 <Users className="w-4 h-4 text-blue-600" />
                 <h3 className="font-bold text-xs uppercase tracking-wider text-slate-900">
-                  Referred Merchants ({referrals.length})
+                  5-Level Referral Network ({referrals.length})
                 </h3>
               </div>
               <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-lg border border-emerald-200/60">
-                Total: ₹{(referrals.length * bonusPerVendor).toLocaleString('en-IN')}
+                Total: ₹{totalReferralEarnings.toLocaleString('en-IN')}
               </span>
             </div>
 
             {referrals.length > 0 ? (
               <div className="divide-y divide-slate-100 max-h-80 overflow-y-auto">
                 {referrals.map((ref) => (
-                  <div key={ref._id} className="py-3 flex items-center justify-between text-xs">
-                    <div>
-                      <div className="font-bold text-slate-900">{ref.store?.storeName || ref.name}</div>
+                  <div key={ref._id} className="py-3 flex items-center justify-between gap-2 text-xs">
+                    <div className="min-w-0">
+                      <div className="font-bold text-slate-900 flex items-center gap-1.5 flex-wrap">
+                        <span className="truncate">{ref.store?.storeName || ref.name}</span>
+                        <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
+                          Level {ref.level || 1} ({ref.percentage || 8}%)
+                        </span>
+                      </div>
                       <div className="text-[11px] text-slate-400">
                         Joined: {new Date(ref.createdAt).toLocaleDateString('en-IN')}
                       </div>
                     </div>
-                    <span className="font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
-                      +₹{bonusPerVendor} Credited
+                    <span className="font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200 shrink-0">
+                      +₹{(ref.earnedFromVendor || 0).toLocaleString('en-IN')}
                     </span>
                   </div>
                 ))}
@@ -263,7 +311,7 @@ const VendorWallet = () => {
             ) : (
               <div className="p-8 text-center text-xs text-slate-500 space-y-2">
                 <Gift className="w-8 h-8 text-slate-300 mx-auto" />
-                <p>No referrals yet. Share your referral link to earn ₹{bonusPerVendor} per merchant!</p>
+                <p>No referrals yet. Share your referral link to earn 8%–1% across 5 levels on every purchase &amp; renewal!</p>
               </div>
             )}
           </div>

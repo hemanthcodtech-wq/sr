@@ -23,6 +23,13 @@ const {
   mockSettings,
 } = require('../config/mockStore');
 const { createNotification } = require('./notificationController');
+const { buildPlanSnapshot, getEffectiveStorePlan } = require('../utils/planSnapshot');
+const {
+  REFERRAL_LEVEL_RATES,
+  linkVendorReferrerIfNeeded,
+  distributeFiveLevelReferralCommission,
+  getFiveLevelNetworkSummary,
+} = require('../utils/referralCommission');
 
 // Helper to get platform setting
 const getSetting = async () => {
@@ -175,6 +182,10 @@ exports.submitMerchantApplication = async (req, res, next) => {
         if (phone) currentUser.phone = phone;
       }
 
+      if (referralCode && referralCode.trim()) {
+        await linkVendorReferrerIfNeeded(req.user._id, referralCode);
+      }
+
       return res.status(200).json({
         success: true,
         message: 'Store details and settlement bank account saved! Please proceed to pay the platform enrollment fee.',
@@ -205,17 +216,10 @@ exports.submitMerchantApplication = async (req, res, next) => {
       userUpdate.referralCode = `VEND-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
     }
 
-    if (referralCode && referralCode.trim() && !req.user.referredBy) {
-      const refUser = await User.findOne({
-        referralCode: referralCode.trim().toUpperCase(),
-        _id: { $ne: req.user._id },
-      });
-      if (refUser) {
-        userUpdate.referredBy = refUser._id;
-      }
-    }
-
     await User.findByIdAndUpdate(req.user._id, userUpdate);
+    if (referralCode && referralCode.trim()) {
+      await linkVendorReferrerIfNeeded(req.user._id, referralCode);
+    }
 
     res.status(200).json({
       success: true,
@@ -272,14 +276,15 @@ exports.getEnrollmentStatus = async (req, res, next) => {
     }
 
     const store = await Store.findOne({ vendor: req.user._id }).populate('activePlan');
+    const effectivePlan = getEffectiveStorePlan(store);
     res.status(200).json({
       success: true,
       hasSubmitted: !!store,
       status: store ? store.status : 'not_submitted',
       store,
       activePlans,
-      enrollmentFee: store?.activePlan?.price || enrollmentFee,
-      planDurationDays: store?.activePlan?.durationDays || planDurationDays,
+      enrollmentFee: effectivePlan?.price || enrollmentFee,
+      planDurationDays: effectivePlan?.durationDays || planDurationDays,
       isPaid: (store?.enrollmentFeePaid || 0) > 0,
       feePaidAt: store?.feePaidAt || null,
       paymentDetails: store?.paymentDetails || null,
@@ -474,6 +479,15 @@ exports.verifyEnrollmentPayment = async (req, res, next) => {
         currentUser.store = store;
       }
 
+      await distributeFiveLevelReferralCommission({
+        purchaserUserId: req.user._id,
+        store,
+        planAmount: enrollmentFee,
+        planTitle: plan ? plan.title : 'Store Enrollment Plan',
+        eventType: 'purchase',
+        eventReferenceId: `store_init_${store._id}`,
+      });
+
       try {
         await createNotification({
           role: 'admin',
@@ -505,25 +519,41 @@ exports.verifyEnrollmentPayment = async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'Store not found' });
     }
 
+    const nowPaid = new Date();
+    const planExpiresAt = new Date(nowPaid.getTime() + planDurationDays * 86400000);
     store.status = 'pending_admin_approval';
     store.enrollmentFeePaid = enrollmentFee;
-    if (plan) store.activePlan = plan._id;
-    store.feePaidAt = new Date();
+    if (plan) {
+      store.activePlan = plan._id;
+      store.purchasedPlanSnapshot = buildPlanSnapshot(plan, nowPaid, planExpiresAt);
+    }
+    store.feePaidAt = nowPaid;
     store.paymentDetails = paymentDetails;
-    store.planExpiresAt = new Date(Date.now() + planDurationDays * 86400000);
+    store.planExpiresAt = planExpiresAt;
     await store.save();
 
     await Subscription.create({
       vendor: req.user._id,
       store: store._id,
       plan: plan ? plan._id : null,
+      planSnapshot: plan ? buildPlanSnapshot(plan, nowPaid, planExpiresAt) : undefined,
       amountPaid: enrollmentFee,
       razorpayOrderId: resolvedOrderId || '',
       razorpayPaymentId: resolvedPaymentId || '',
-      startDate: new Date(),
-      endDate: new Date(Date.now() + planDurationDays * 86400000),
+      startDate: nowPaid,
+      endDate: planExpiresAt,
       status: 'pending_admin_approval',
       referralCodeUsed: store.referralCodeUsed || null,
+    });
+
+    // Credit 5-level referral commission (8%, 6%, 3%, 2%, 1%) on initial plan purchase
+    await distributeFiveLevelReferralCommission({
+      purchaserUserId: req.user._id,
+      store,
+      planAmount: enrollmentFee,
+      planTitle: plan ? plan.title : 'Store Enrollment Plan',
+      eventType: 'purchase',
+      eventReferenceId: `store_init_${store._id}`,
     });
 
     const updatedUser = await User.findByIdAndUpdate(
@@ -663,6 +693,7 @@ exports.registerStoreWithPlan = async (req, res, next) => {
       address: address || {},
       bankDetails: bankDetails || {},
       activePlan: plan._id,
+      purchasedPlanSnapshot: buildPlanSnapshot(plan, new Date(), planExpiresAt),
       planExpiresAt,
       status: 'approved',
     });
@@ -671,6 +702,7 @@ exports.registerStoreWithPlan = async (req, res, next) => {
       vendor: req.user._id,
       store: store._id,
       plan: plan._id,
+      planSnapshot: buildPlanSnapshot(plan, new Date(), planExpiresAt),
       amountPaid: plan.price,
       razorpayOrderId: razorpayOrderId || '',
       razorpayPaymentId: razorpayPaymentId || '',
@@ -689,34 +721,20 @@ exports.registerStoreWithPlan = async (req, res, next) => {
       updateData.referralCode = `VEND-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
     }
 
-    let referringVendor = null;
+    const updatedUser = await User.findByIdAndUpdate(req.user._id, updateData, { new: true }).populate('store');
     if (referralCode && referralCode.trim() !== '') {
-      referringVendor = await User.findOne({
-        referralCode: referralCode.trim().toUpperCase(),
-        _id: { $ne: req.user._id },
-      });
-
-      if (referringVendor) {
-        updateData.referredBy = referringVendor._id;
-        const settings = await getSetting();
-        const referralAmount = settings.referralBonusAmount || 500;
-
-        referringVendor.walletBalance = (referringVendor.walletBalance || 0) + referralAmount;
-        await referringVendor.save();
-
-        await WalletTransaction.create({
-          vendor: referringVendor._id,
-          type: 'referral_bonus',
-          amount: referralAmount,
-          description: `Referral reward for vendor registration of store "${storeName}"`,
-          referenceId: store._id.toString(),
-          status: 'completed',
-          balanceAfter: referringVendor.walletBalance,
-        });
-      }
+      await linkVendorReferrerIfNeeded(req.user._id, referralCode);
     }
 
-    const updatedUser = await User.findByIdAndUpdate(req.user._id, updateData, { new: true }).populate('store');
+    const commissionResult = await distributeFiveLevelReferralCommission({
+      purchaserUserId: req.user._id,
+      store,
+      planAmount: plan.price,
+      planTitle: plan.title,
+      eventType: 'purchase',
+      eventReferenceId: `store_init_${store._id}`,
+    });
+    const referralRewarded = commissionResult.distributedCount > 0;
 
     res.status(201).json({
       success: true,
@@ -822,23 +840,25 @@ exports.getWalletAndReferrals = async (req, res, next) => {
   try {
     if (mongoose.connection.readyState !== 1) {
       const user = mockUsers.find((u) => u._id === req.user._id) || mockUsers[1];
-      const referrals = mockUsers.filter((u) => u.referredBy === user._id);
+      const network = await getFiveLevelNetworkSummary(user._id);
       return res.status(200).json({
         success: true,
         walletBalance: user.walletBalance || 2500,
         referralCode: user.referralCode || 'VEND-ARJUN1',
         referralBonusPerStore: mockSettings.referralBonusAmount,
-        totalReferrals: referrals.length,
-        referrals,
-        transactions: mockTransactions,
+        commissionRates: network.commissionRates,
+        levelsSummary: network.levelsSummary,
+        directReferralsCount: network.directReferralsCount,
+        totalNetworkReferrals: network.totalNetworkReferrals,
+        totalReferralEarnings: network.totalReferralEarnings,
+        totalReferrals: network.totalNetworkReferrals,
+        referrals: network.referrals,
+        transactions: mockTransactions.filter((t) => String(t.vendor) === String(user._id)),
       });
     }
 
     const user = await User.findById(req.user._id);
-    const referrals = await User.find({ referredBy: req.user._id })
-      .select('name email createdAt store')
-      .populate('store', 'storeName logo planExpiresAt');
-
+    const network = await getFiveLevelNetworkSummary(req.user._id);
     const transactions = await WalletTransaction.find({ vendor: req.user._id }).sort({ createdAt: -1 });
     const settings = await getSetting();
 
@@ -847,8 +867,13 @@ exports.getWalletAndReferrals = async (req, res, next) => {
       walletBalance: user.walletBalance || 0,
       referralCode: user.referralCode,
       referralBonusPerStore: settings.referralBonusAmount,
-      totalReferrals: referrals.length,
-      referrals,
+      commissionRates: network.commissionRates,
+      levelsSummary: network.levelsSummary,
+      directReferralsCount: network.directReferralsCount,
+      totalNetworkReferrals: network.totalNetworkReferrals,
+      totalReferralEarnings: network.totalReferralEarnings,
+      totalReferrals: network.totalNetworkReferrals,
+      referrals: network.referrals,
       transactions,
     });
   } catch (err) {
@@ -1210,6 +1235,15 @@ exports.renewPlanSubscription = async (req, res, next) => {
       store.planExpiresAt = newExpiresAt;
       store.paymentDetails = paymentDetails;
 
+      await distributeFiveLevelReferralCommission({
+        purchaserUserId: req.user._id,
+        store,
+        planAmount: renewalFee,
+        planTitle: plan.title,
+        eventType: 'renewal',
+        eventReferenceId: `plan_renewal_${razorpayPaymentId || Date.now()}`,
+      });
+
       return res.status(200).json({
         success: true,
         message: `Plan renewed successfully! Your store is active until ${newExpiresAt.toLocaleDateString('en-IN')}`,
@@ -1218,23 +1252,66 @@ exports.renewPlanSubscription = async (req, res, next) => {
       });
     }
 
+    // Idempotency guard when Razorpay payment ID is supplied
+    if (razorpayPaymentId) {
+      const existingRenewalSub = await Subscription.findOne({ razorpayPaymentId });
+      if (existingRenewalSub) {
+        const existingStore = await Store.findById(store._id).populate('activePlan');
+        return res.status(200).json({
+          success: true,
+          alreadySaved: true,
+          message: 'Plan renewal already verified and applied.',
+          store: existingStore,
+          daysRemaining: existingStore?.planExpiresAt
+            ? Math.max(0, Math.ceil((new Date(existingStore.planExpiresAt) - now) / 86400000))
+            : 0,
+        });
+      }
+    }
+
+    if (razorpayOrderId || razorpayPaymentId) {
+      const verification = await verifyRazorpayPayment({
+        razorpayOrderId,
+        razorpayPaymentId,
+        razorpaySignature,
+      });
+      if (!verification.verified) {
+        return res.status(400).json({
+          success: false,
+          message: 'Razorpay renewal payment verification failed.',
+        });
+      }
+    }
+
     // Live MongoDB Branch
     store.status = 'active';
     store.activePlan = plan._id;
+    store.purchasedPlanSnapshot = buildPlanSnapshot(plan, now, newExpiresAt);
     store.planExpiresAt = newExpiresAt;
     store.paymentDetails = paymentDetails;
     await store.save();
 
-    await Subscription.create({
+    const renewalSub = await Subscription.create({
       vendor: req.user._id,
       store: store._id,
       plan: plan._id,
+      planSnapshot: buildPlanSnapshot(plan, now, newExpiresAt),
       amountPaid: renewalFee,
       razorpayOrderId: razorpayOrderId || '',
       razorpayPaymentId: razorpayPaymentId || '',
       startDate: now,
       endDate: newExpiresAt,
       status: 'active',
+    });
+
+    // Credit 5-level referral commission (8%, 6%, 3%, 2%, 1%) on EVERY plan renewal
+    await distributeFiveLevelReferralCommission({
+      purchaserUserId: req.user._id,
+      store,
+      planAmount: renewalFee,
+      planTitle: plan.title,
+      eventType: 'renewal',
+      eventReferenceId: `plan_renewal_${renewalSub._id}`,
     });
 
     const populatedStore = await Store.findById(store._id).populate('activePlan');
@@ -1355,14 +1432,9 @@ exports.getVendorAnalytics = async (req, res, next) => {
     const commissionPercent = settings?.commissionRatePercent || 10;
     const myEarnings = Math.round(totalSales * ((100 - commissionPercent) / 100));
 
-    // Get live vendor referrals & actual credited referral bonus from WalletTransaction
-    const referrals = await User.find({ referredBy: vendorId }).select('name email createdAt');
-    const referralTxs = await WalletTransaction.find({
-      vendor: vendorId,
-      type: 'referral_bonus',
-      status: 'completed',
-    }).lean();
-    const referralBonusEarned = referralTxs.reduce((sum, tx) => sum + Number(tx.amount || 0), 0);
+    // Get live 5-level vendor referrals & actual credited referral commissions
+    const network = await getFiveLevelNetworkSummary(vendorId);
+    const referralBonusEarned = network.totalReferralEarnings;
 
     const weeklyChart = Object.values(daysMap);
 
@@ -1380,7 +1452,10 @@ exports.getVendorAnalytics = async (req, res, next) => {
         pendingOrdersCount,
         processingCount,
         shippedCount,
-        totalReferrals: referrals.length,
+        totalReferrals: network.totalNetworkReferrals,
+        directReferralsCount: network.directReferralsCount,
+        levelsSummary: network.levelsSummary,
+        commissionRates: REFERRAL_LEVEL_RATES,
         referralBonusEarned,
         referralBonusPerStore: settings?.referralBonusAmount || 500,
         weeklyChart,

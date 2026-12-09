@@ -27,6 +27,7 @@ import { PageLoader } from '../../components/LoadingScreen';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import api from '../../services/api';
+import { getS3ViewUrl } from '../../utils/s3File';
 
 const VendorDashboard = () => {
   const { user } = useAuth();
@@ -39,43 +40,52 @@ const VendorDashboard = () => {
   const [vendorProducts, setVendorProducts] = useState([]);
   const [copied, setCopied] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [renewModalOpen, setRenewModalOpen] = useState(false);
+  const [plans, setPlans] = useState([]);
+  const [selectedRenewPlan, setSelectedRenewPlan] = useState(null);
+  const [renewing, setRenewing] = useState(false);
+
+  const fetchVendorData = async () => {
+    try {
+      const [storeRes, analyticsRes, ordersRes, productsRes, plansRes] = await Promise.all([
+        api.get('/vendors/my-store'),
+        api.get('/vendors/analytics').catch(() => ({ data: { success: false } })),
+        api.get('/orders/vendor/orders'),
+        api.get('/products/vendor/mine').catch(() => api.get('/products/vendor/my-products')),
+        api.get('/plans').catch(() => ({ data: { plans: [] } })),
+      ]);
+
+      if (storeRes.data?.success) {
+        setStoreData(storeRes.data);
+      }
+      if (analyticsRes.data?.success) {
+        setAnalytics(analyticsRes.data.stats);
+      }
+      if (ordersRes.data?.success) {
+        setVendorOrders(ordersRes.data.orders || []);
+      }
+      if (productsRes.data?.success) {
+        setVendorProducts(productsRes.data.products || []);
+      }
+      if (Array.isArray(plansRes.data?.plans) && plansRes.data.plans.length > 0) {
+        setPlans(plansRes.data.plans);
+        setSelectedRenewPlan((prev) => prev || plansRes.data.plans[0]);
+      }
+    } catch (err) {
+      console.warn('Could not fetch live vendor data, fallback active:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    const fetchVendorData = async () => {
-      try {
-        const [storeRes, analyticsRes, ordersRes, productsRes] = await Promise.all([
-          api.get('/vendors/my-store'),
-          api.get('/vendors/analytics').catch(() => ({ data: { success: false } })),
-          api.get('/orders/vendor/orders'),
-          api.get('/products/vendor/mine').catch(() => api.get('/products/vendor/my-products')),
-        ]);
-
-        if (storeRes.data?.success) {
-          setStoreData(storeRes.data);
-        }
-        if (analyticsRes.data?.success) {
-          setAnalytics(analyticsRes.data.stats);
-        }
-        if (ordersRes.data?.success) {
-          setVendorOrders(ordersRes.data.orders || []);
-        }
-        if (productsRes.data?.success) {
-          setVendorProducts(productsRes.data.products || []);
-        }
-      } catch (err) {
-        console.warn('Could not fetch live vendor data, fallback active:', err);
-      } finally {
-        setLoading(false);
-      }
-    };
-
     fetchVendorData();
   }, []);
 
   const store = storeData?.store || (typeof user?.store === 'object' ? user.store : null);
   const storeName = store?.storeName || user?.store?.storeName || (user?.name ? `${user.name}'s Store` : 'My Merchant Store');
   const referralCode = user?.referralCode || store?.referralCode || 'VEND-BZUWC5';
-  const referralUrl = `${window.location.origin}/vendor/register?ref=${referralCode}`;
+  const referralUrl = `${window.location.origin}/register?role=vendor&ref=${referralCode}`;
 
   // Real stats from live database analytics
   const walletBalance = analytics?.walletBalance ?? user?.walletBalance ?? storeData?.vendor?.walletBalance ?? 0;
@@ -83,14 +93,92 @@ const VendorDashboard = () => {
   const myEarnings = analytics?.myEarnings ?? Math.round(totalVendorSales * 0.9);
   const liveProductsCount = analytics?.totalProducts ?? vendorProducts.length;
   const totalReferrals = analytics?.totalReferrals ?? 0;
-  const referralBonusPerStore = analytics?.referralBonusPerStore || 500;
-  const referralBonusEarned = analytics?.referralBonusEarned ?? (totalReferrals * referralBonusPerStore);
+  const referralBonusEarned = analytics?.referralBonusEarned ?? 0;
   const weeklyChart = analytics?.weeklyChart || [];
   const recentOrdersList = analytics?.recentOrders?.length ? analytics.recentOrders : vendorOrders.slice(0, 5);
 
   const pendingShipments = analytics?.pendingOrdersCount ?? vendorOrders.filter((o) =>
     o.items?.some((i) => i.deliveryStatus === 'Processing' || i.deliveryStatus === 'Shipped')
   ).length;
+
+  const handleRenewPlan = async () => {
+    if (!selectedRenewPlan?._id) {
+      showToast('Please select a plan to renew', 'error');
+      return;
+    }
+
+    setRenewing(true);
+    try {
+      const initRes = await api.post('/vendors/initiate-enrollment-payment', {
+        planId: selectedRenewPlan._id,
+      });
+      if (!initRes.data?.success) {
+        throw new Error(initRes.data?.message || 'Could not initiate renewal payment');
+      }
+
+      const { order, razorpayKeyId, isMock } = initRes.data;
+
+      const completeRenewal = async (payPayload) => {
+        const res = await api.post('/vendors/renew-plan', {
+          planId: selectedRenewPlan._id,
+          ...payPayload,
+        });
+        if (res.data?.success) {
+          showToast(res.data.message || 'Plan renewed successfully!', 'success');
+          setRenewModalOpen(false);
+          await fetchVendorData();
+        }
+      };
+
+      if (!isMock && window.Razorpay && razorpayKeyId && !razorpayKeyId.includes('placeholder')) {
+        const rzp = new window.Razorpay({
+          key: razorpayKeyId,
+          amount: order.amount,
+          currency: 'INR',
+          name: 'SR Marketplace Plan Renewal',
+          description: `${selectedRenewPlan.title} (${selectedRenewPlan.durationDays} Days)`,
+          image: '/logo.png',
+          order_id: order.id,
+          retry: { enabled: true, max_count: 4 },
+          prefill: { name: user?.name, email: user?.email, contact: user?.phone },
+          theme: { color: '#0c2a5e' },
+          handler: async (response) => {
+            try {
+              await completeRenewal({
+                razorpayOrderId: response.razorpay_order_id || order.id,
+                razorpayPaymentId: response.razorpay_payment_id,
+                razorpaySignature: response.razorpay_signature,
+              });
+            } catch (err) {
+              showToast(err.response?.data?.message || 'Renewal verification failed', 'error');
+            } finally {
+              setRenewing(false);
+            }
+          },
+          modal: {
+            ondismiss: () => setRenewing(false),
+          },
+        });
+        rzp.on('payment.failed', (failResp) => {
+          showToast(
+            failResp?.error?.description || 'Payment failed. You can retry inside the payment window.',
+            'info'
+          );
+        });
+        rzp.open();
+      } else {
+        await completeRenewal({
+          razorpayOrderId: order?.id || `order_mock_renew_${Date.now()}`,
+          razorpayPaymentId: `pay_mock_renew_${Date.now()}`,
+          razorpaySignature: 'simulated_valid_signature',
+        });
+        setRenewing(false);
+      }
+    } catch (err) {
+      showToast(err.response?.data?.message || err.message || 'Failed to renew plan', 'error');
+      setRenewing(false);
+    }
+  };
 
   const handleCopyLink = () => {
     navigator.clipboard.writeText(referralUrl);
@@ -166,6 +254,16 @@ const VendorDashboard = () => {
             </div>
 
             <div className="flex items-center gap-2 shrink-0 pt-2 sm:pt-0">
+              {plans.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setRenewModalOpen(true)}
+                  className="px-4 py-2 rounded-xl bg-[#0c2a5e] hover:bg-[#153e85] text-white font-bold text-xs flex items-center gap-1.5 shadow-2xs transition cursor-pointer"
+                >
+                  <Zap className="w-3.5 h-3.5 text-amber-300" />
+                  <span>Renew Plan</span>
+                </button>
+              )}
               {storeData?.store?._id && (
                 <Link
                   to={`/stores/${storeData.store.vendor?._id || storeData.store.vendor || storeData.store._id}`}
@@ -186,7 +284,7 @@ const VendorDashboard = () => {
               <div className="flex items-center gap-4">
                 {(user?.avatar || store?.logo) ? (
                   <img
-                    src={user?.avatar || store?.logo}
+                    src={getS3ViewUrl(user?.avatar || store?.logo)}
                     alt="Store Logo"
                     className="w-14 h-14 rounded-2xl object-cover border border-slate-200 shadow-2xs shrink-0"
                   />
@@ -355,14 +453,14 @@ const VendorDashboard = () => {
               <div className="space-y-3 z-10 max-w-lg">
                 <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-amber-400/20 text-amber-300 border border-amber-400/30 rounded-full text-xs font-bold">
                   <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-                  <span>Merchant Partner Referral Desk</span>
+                  <span>5-Level Merchant Partner Referral Desk</span>
                 </div>
                 <h3 className="text-xl sm:text-2xl font-black leading-snug tracking-tight text-white">
-                  Invite Fellow Merchants &amp; <br />
-                  Earn <span className="text-amber-400">₹{referralBonusPerStore}</span> Per Active Store
+                  Invite Unlimited Merchants &amp; <br />
+                  Earn <span className="text-amber-400">8% / 6% / 3% / 2% / 1%</span>
                 </h3>
                 <p className="text-xs text-blue-100/90 leading-relaxed">
-                  When a merchant sets up their digital storefront using your referral code and activates their plan, ₹{referralBonusPerStore} is credited directly into your wallet with instant withdrawal access.
+                  Earn across 5 referral levels whenever referred merchants purchase OR renew their plan — unlimited referrals &amp; unlimited renewals.
                 </p>
                 <div>
                   <button
@@ -378,8 +476,8 @@ const VendorDashboard = () => {
               {/* Right Reward Badge */}
               <div className="hidden sm:flex flex-col items-center justify-center p-4 rounded-2xl bg-white/10 backdrop-blur-md border border-white/20 text-center shrink-0 w-36">
                 <Gift className="w-10 h-10 text-amber-300 mb-1" />
-                <span className="text-xs font-black text-white">Instant Credit</span>
-                <span className="text-xs font-black text-amber-300">₹{referralBonusPerStore} / Store</span>
+                <span className="text-xs font-black text-white">Up to 5 Levels</span>
+                <span className="text-xs font-black text-amber-300">8% Direct + Indirect</span>
               </div>
             </div>
 
@@ -575,6 +673,64 @@ const VendorDashboard = () => {
                 })}
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Plan Renewal Modal */}
+      {renewModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 border border-slate-200 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-base font-black text-slate-900">Renew / Extend Store Plan</h3>
+                <p className="text-xs text-slate-500">Extend storefront validity immediately after payment</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRenewModalOpen(false)}
+                className="text-xs font-bold text-slate-400 hover:text-slate-700 cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="space-y-2.5 max-h-64 overflow-y-auto">
+              {plans.map((p) => {
+                const isSelected = selectedRenewPlan?._id === p._id;
+                return (
+                  <button
+                    key={p._id}
+                    type="button"
+                    onClick={() => setSelectedRenewPlan(p)}
+                    className={`w-full text-left p-3.5 rounded-2xl border transition cursor-pointer flex items-center justify-between ${
+                      isSelected
+                        ? 'border-[#0c2a5e] bg-blue-50/70'
+                        : 'border-slate-200 hover:border-slate-300'
+                    }`}
+                  >
+                    <div>
+                      <div className="font-black text-sm text-slate-900">{p.title}</div>
+                      <div className="text-xs text-slate-500">{p.durationDays} Days Validity</div>
+                    </div>
+                    <div className="font-black text-base text-[#0c2a5e]">
+                      ₹{Number(p.price || 0).toLocaleString('en-IN')}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              disabled={renewing || !selectedRenewPlan}
+              onClick={handleRenewPlan}
+              className="w-full py-3 rounded-2xl bg-[#0c2a5e] hover:bg-[#153e85] text-white font-black text-xs shadow-md disabled:opacity-60 cursor-pointer"
+            >
+              {renewing
+                ? 'Processing Renewal...'
+                : `Pay ₹${Number(selectedRenewPlan?.price || 0).toLocaleString('en-IN')} & Renew Now`}
+            </button>
           </div>
         </div>
       )}

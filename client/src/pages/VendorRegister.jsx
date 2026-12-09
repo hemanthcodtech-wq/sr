@@ -76,9 +76,9 @@ const VendorRegister = () => {
   const [pageLoading, setPageLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [paymentLoading, setPaymentLoading] = useState(false);
-  const [confirmAccountNumber, setConfirmAccountNumber] = useState('');
+  const [confirmAccountNumber, setConfirmAccountNumber] = useState(() => readDraft()?.confirmAccountNumber || '');
   const [checkingStatus, setCheckingStatus] = useState(false);
-  const [formStep, setFormStep] = useState(1); // 1 = Store & Bank Info, 2 = Plan Selection & Payment
+  const [formStep, setFormStep] = useState(() => readDraft()?.formStep || 1); // 1 = Store & Bank Info, 2 = Plan Selection & Payment
 
   // Admin Plans State & Selection
   const [plans, setPlans] = useState([]);
@@ -90,6 +90,17 @@ const VendorRegister = () => {
   const [pendingPlanOrder, setPendingPlanOrder] = useState(null);
 
   const PENDING_VENDOR_PAYMENT_KEY = 'pending_vendor_razorpay_verify';
+  const draftStorageKey = `vendor_onboarding_draft_${user?._id || 'guest'}`;
+
+  const readDraft = () => {
+    try {
+      const raw = localStorage.getItem(draftStorageKey);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  };
+
   const [pendingVendorPayment, setPendingVendorPayment] = useState(() => {
     try {
       const saved = localStorage.getItem(PENDING_VENDOR_PAYMENT_KEY);
@@ -98,6 +109,7 @@ const VendorRegister = () => {
       return null;
     }
   });
+  const [paymentFailedNotice, setPaymentFailedNotice] = useState(() => readDraft()?.paymentFailedNotice || '');
   const vendorPayHandledRef = useRef(false);
   const vendorSessionRef = useRef(null);
 
@@ -144,42 +156,60 @@ const VendorRegister = () => {
     setPlanDurationDays(plan.durationDays);
   };
 
-  // Merchant Application Form Data
-  const [formData, setFormData] = useState({
-    ownerName: user?.name || '',
-    phone: user?.phone || '',
-    alternatePhone: '',
-    email: user?.email || '',
-    storeName: '',
-    category: 'Electronics',
-    description: '',
-    referralCode: '',
-    address: {
-      street: '',
-      landmark: '',
-      city: '',
-      state: 'Andhra Pradesh',
-      zipCode: '',
-      country: 'India',
-    },
-    documents: {
-      aadhaarNumber: user?.aadhaarNumber || '',
-      aadhaarDocument: user?.aadhaarDocument || '',
-      panNumber: user?.panNumber || '',
-      panDocument: user?.panDocument || '',
-      gstNumber: '',
-      gstDocument: '',
-    },
-    logo: 'https://images.unsplash.com/photo-1544717305-2782549b5136?w=300&auto=format&fit=crop&q=80',
-    banner: 'https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=1200&auto=format&fit=crop&q=80',
-    bankDetails: {
-      accountHolder: user?.name || '',
-      bankName: 'State Bank of India',
-      accountNumber: '',
-      ifscCode: '',
-      upiId: '',
-    },
+  // Merchant Application Form Data (restored from local draft if page reloads after payment failure)
+  const [formData, setFormData] = useState(() => {
+    const draft = readDraft()?.formData;
+    return {
+      ownerName: draft?.ownerName || user?.name || '',
+      phone: draft?.phone || user?.phone || '',
+      alternatePhone: draft?.alternatePhone || '',
+      email: draft?.email || user?.email || '',
+      storeName: draft?.storeName || '',
+      category: draft?.category || 'Electronics',
+      description: draft?.description || '',
+      referralCode: draft?.referralCode || '',
+      address: {
+        street: draft?.address?.street || '',
+        landmark: draft?.address?.landmark || '',
+        city: draft?.address?.city || '',
+        state: draft?.address?.state || 'Andhra Pradesh',
+        zipCode: draft?.address?.zipCode || '',
+        country: 'India',
+      },
+      documents: {
+        aadhaarNumber: draft?.documents?.aadhaarNumber || user?.aadhaarNumber || '',
+        aadhaarDocument: draft?.documents?.aadhaarDocument || user?.aadhaarDocument || '',
+        panNumber: draft?.documents?.panNumber || user?.panNumber || '',
+        panDocument: draft?.documents?.panDocument || user?.panDocument || '',
+        gstNumber: draft?.documents?.gstNumber || '',
+        gstDocument: draft?.documents?.gstDocument || '',
+      },
+      logo: draft?.logo || 'https://images.unsplash.com/photo-1544717305-2782549b5136?w=300&auto=format&fit=crop&q=80',
+      banner: draft?.banner || 'https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=1200&auto=format&fit=crop&q=80',
+      bankDetails: {
+        accountHolder: draft?.bankDetails?.accountHolder || user?.name || '',
+        bankName: draft?.bankDetails?.bankName || 'State Bank of India',
+        accountNumber: draft?.bankDetails?.accountNumber || '',
+        ifscCode: draft?.bankDetails?.ifscCode || '',
+        upiId: draft?.bankDetails?.upiId || '',
+      },
+    };
   });
+
+  useEffect(() => {
+    if (enrollmentStatus === 'pending_admin_approval' || enrollmentStatus === 'active') {
+      try {
+        localStorage.removeItem(draftStorageKey);
+      } catch {}
+      return;
+    }
+    try {
+      localStorage.setItem(
+        draftStorageKey,
+        JSON.stringify({ formData, confirmAccountNumber, formStep, paymentFailedNotice })
+      );
+    } catch {}
+  }, [formData, confirmAccountNumber, formStep, paymentFailedNotice, enrollmentStatus, draftStorageKey]);
 
   // Fetch current enrollment status
   const fetchStatus = async (isManualCheck = false) => {
@@ -199,11 +229,14 @@ const VendorRegister = () => {
           setExistingStore(res.data.store);
           setFormData((prev) => ({
             ...prev,
+            ownerName: res.data.store.ownerName || prev.ownerName || user?.name || '',
             storeName: res.data.store.storeName || prev.storeName,
             category: res.data.store.category || prev.category,
             description: res.data.store.description || prev.description,
             phone: res.data.store.phone || user?.phone || prev.phone,
+            alternatePhone: res.data.store.alternatePhone || prev.alternatePhone || '',
             email: res.data.store.email || user?.email || prev.email,
+            referralCode: res.data.store.referralCodeUsed || prev.referralCode || '',
             address: {
               street: res.data.store.address?.street || prev.address?.street || '',
               landmark: res.data.store.address?.landmark || prev.address?.landmark || '',
@@ -231,6 +264,19 @@ const VendorRegister = () => {
           if (res.data.store.bankDetails?.accountNumber) {
             setConfirmAccountNumber(res.data.store.bankDetails.accountNumber);
           }
+
+          // If store & bank details are already submitted and only payment is pending, keep user on Step 2
+          const hasCompleteStep1 = Boolean(
+            res.data.store.storeName &&
+              res.data.store.address?.street &&
+              res.data.store.bankDetails?.accountNumber
+          );
+          if (
+            hasCompleteStep1 &&
+            (res.data.status === 'pending_payment' || res.data.status === 'approved_pending_payment')
+          ) {
+            setFormStep(2);
+          }
         }
 
         await fetchPlans(res.data.store?.activePlan);
@@ -251,6 +297,17 @@ const VendorRegister = () => {
       setCheckingStatus(false);
     }
   };
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const refParam = params.get('ref') || params.get('referral');
+    if (refParam) {
+      setFormData((prev) => ({
+        ...prev,
+        referralCode: prev.referralCode || refParam.trim().toUpperCase(),
+      }));
+    }
+  }, []);
 
   useEffect(() => {
     if (isAuthenticated) {
@@ -470,6 +527,7 @@ const VendorRegister = () => {
           theme: { color: '#0c2a5e' },
           handler: async (response) => {
             vendorPayHandledRef.current = true;
+            setPaymentFailedNotice('');
             setSubmitting(false);
             await finalizePayment({
               razorpayOrderId: response.razorpay_order_id || order.id,
@@ -483,7 +541,12 @@ const VendorRegister = () => {
               setTimeout(() => {
                 setSubmitting(false);
                 if (vendorPayHandledRef.current) return;
-                info('Payment cancelled. Your store details are safely saved. You can pay anytime to submit for review.');
+                setFormStep(2);
+                if (vendorSessionRef.current?.hadFailure) {
+                  info('Your store details are safely saved. Select a plan and click Pay to retry anytime.');
+                } else {
+                  info('Payment cancelled. Your store details are safely saved. You can pay anytime to submit for review.');
+                }
               }, 200);
             },
           },
@@ -493,10 +556,12 @@ const VendorRegister = () => {
         rzp.on('payment.failed', (failResp) => {
           if (vendorSessionRef.current) vendorSessionRef.current.hadFailure = true;
           const desc = failResp?.error?.description;
+          setPaymentFailedNotice(desc || 'Payment transaction did not succeed.');
+          setFormStep(2);
           info(
             desc
-              ? `Payment failed (${desc}). Please retry directly inside the payment window.`
-              : 'Payment failed. You can retry directly in the payment window.'
+              ? `Payment failed (${desc}). Your details remain saved — retry directly in the payment window or below.`
+              : 'Payment failed. Your details remain saved — you can retry directly in the payment window.'
           );
         });
         rzp.open();
@@ -533,8 +598,10 @@ const VendorRegister = () => {
           if (res.data?.success) {
             try {
               localStorage.removeItem(PENDING_VENDOR_PAYMENT_KEY);
+              localStorage.removeItem(draftStorageKey);
             } catch {}
             setPendingVendorPayment(null);
+            setPaymentFailedNotice('');
             const planTitle = selectedPlan?.title || res.data.store?.activePlan?.title || 'Plan';
             success(`Payment of ₹${enrollmentFee} for "${planTitle}" received! Application submitted for Admin approval.`);
             setEnrollmentStatus('pending_admin_approval');
@@ -978,17 +1045,40 @@ const VendorRegister = () => {
               </div>
             </div>
 
-            <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-700">Store Description / About the Shop</label>
-              <textarea
-                name="description"
-                id="store-description-input"
-                rows={2}
-                placeholder="Describe your catalog, product warranty, and fulfillment assurances..."
-                value={formData.description}
-                onChange={handleInputChange}
-                className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0c2a5e]"
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-700">Store Description / About the Shop</label>
+                <textarea
+                  name="description"
+                  id="store-description-input"
+                  rows={2}
+                  placeholder="Describe your catalog, product warranty, and fulfillment assurances..."
+                  value={formData.description}
+                  onChange={handleInputChange}
+                  className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0c2a5e]"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-700">Sponsor / Vendor Referral Code (Optional)</label>
+                <input
+                  type="text"
+                  id="store-referral-code-input"
+                  name="referralCode"
+                  placeholder="e.g. VEND-ABC123"
+                  value={formData.referralCode}
+                  onChange={(e) =>
+                    setFormData((prev) => ({
+                      ...prev,
+                      referralCode: e.target.value.toUpperCase(),
+                    }))
+                  }
+                  className="w-full px-3 py-2.5 text-sm font-mono uppercase bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0c2a5e]"
+                />
+                <p className="text-[11px] text-slate-400">
+                  If another merchant invited you, enter their code to link 5-level commissions.
+                </p>
+              </div>
             </div>
           </div>
 
@@ -1252,6 +1342,27 @@ const VendorRegister = () => {
                 </button>
               </div>
 
+              {paymentFailedNotice && !pendingVendorPayment?.razorpayPaymentId && (
+                <div className="p-4 rounded-2xl border border-rose-200 bg-rose-50 flex items-start justify-between gap-3 text-xs text-rose-900">
+                  <div className="flex items-start gap-2.5">
+                    <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                    <div className="space-y-0.5">
+                      <p className="font-black">Last Payment Attempt Failed</p>
+                      <p>
+                        {paymentFailedNotice} Your store and bank details are safely saved — simply click the payment button below to retry without re-filling anything.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPaymentFailedNotice('')}
+                    className="text-rose-500 hover:text-rose-700 font-bold cursor-pointer shrink-0"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              )}
+
               {pendingVendorPayment?.razorpayPaymentId && (
                 <div className="p-4 rounded-2xl border border-amber-300 bg-amber-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
                   <div className="text-amber-950 space-y-0.5">
@@ -1384,7 +1495,7 @@ const VendorRegister = () => {
                                   </div>
                                   <div className="flex items-start gap-1.5">
                                     <Check className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0 mt-0.5" />
-                                    <span className="text-[11px] leading-tight">Earn ₹500 Instant Referral Bonus on Merchant Invites</span>
+                                    <span className="text-[11px] leading-tight">Earn 8%–1% Across 5 Levels on Plan Purchases &amp; Renewals</span>
                                   </div>
                                 </>
                               )}

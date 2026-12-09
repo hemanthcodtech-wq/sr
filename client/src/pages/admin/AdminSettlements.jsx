@@ -22,18 +22,28 @@ import {
   DollarSign,
   User,
   Phone,
+  Users,
+  Wallet,
+  Gift,
+  Activity,
+  ArrowDownLeft,
+  ArrowUpRight,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import AdminLayout from '../../components/admin/AdminLayout';
 import api from '../../services/api';
 import { useToast } from '../../context/ToastContext';
 
-const AdminSettlements = () => {
-  const { success, error, info } = useToast();
+const AdminSettlements = ({ initialSection = 'settlements' }) => {
+  const { success, error } = useToast();
+  const [section, setSection] = useState(initialSection); // 'settlements' | 'wallets' | 'transactions' | 'referrals'
   const [settlements, setSettlements] = useState([]);
+  const [analyticsData, setAnalyticsData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('all'); // 'all', 'pending', 'completed', 'rejected'
   const [searchQuery, setSearchQuery] = useState('');
+  const [txTypeFilter, setTxTypeFilter] = useState('all');
+  const [refEventFilter, setRefEventFilter] = useState('all'); // 'all' | 'purchase' | 'renewal'
 
   // Settlement processing modal
   const [activeSettlement, setActiveSettlement] = useState(null);
@@ -41,21 +51,75 @@ const AdminSettlements = () => {
   const [adminNotes, setAdminNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  // Direct wallet settlement modal (for unsettled referral/sales wallet balances)
+  const [walletSettleTarget, setWalletSettleTarget] = useState(null);
+  const [walletSettleAmount, setWalletSettleAmount] = useState('');
+  const [walletSettleRef, setWalletSettleRef] = useState('');
+  const [walletSettleNotes, setWalletSettleNotes] = useState('');
+
   useEffect(() => {
-    fetchSettlements();
+    setSection(initialSection);
+  }, [initialSection]);
+
+  useEffect(() => {
+    fetchAllData();
   }, []);
 
-  const fetchSettlements = async () => {
+  const fetchAllData = async () => {
     try {
       setLoading(true);
-      const res = await api.get('/settlements/admin');
-      if (res.data?.success) {
-        setSettlements(res.data.settlements || []);
+      const [stlRes, analyticsRes] = await Promise.all([
+        api.get('/settlements/admin'),
+        api.get('/admin/wallet-referral-analytics').catch(() => ({ data: { success: false } })),
+      ]);
+      if (stlRes.data?.success) {
+        setSettlements(stlRes.data.settlements || []);
+      }
+      if (analyticsRes.data?.success) {
+        setAnalyticsData(analyticsRes.data);
       }
     } catch (err) {
-      console.error('Failed to load settlements:', err);
+      console.error('Failed to load settlements & analytics:', err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const fetchSettlements = fetchAllData;
+
+  const handleOpenWalletSettle = (vw) => {
+    setWalletSettleTarget(vw);
+    setWalletSettleAmount(String(vw.walletBalance || ''));
+    setWalletSettleRef(`UTR-WLT-${Math.floor(10000000 + Math.random() * 90000000)}`);
+    setWalletSettleNotes('Vendor wallet & referral commission bank settlement');
+  };
+
+  const handleWalletSettleSubmit = async (e) => {
+    e.preventDefault();
+    if (!walletSettleTarget) return;
+    const amt = Number(walletSettleAmount);
+    if (!amt || amt <= 0 || amt > walletSettleTarget.walletBalance) {
+      error(`Enter a valid amount up to ₹${walletSettleTarget.walletBalance}`);
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const res = await api.post('/admin/settle-vendor-wallet', {
+        vendorId: walletSettleTarget.vendorId,
+        amount: amt,
+        transactionReference: walletSettleRef.trim(),
+        notes: walletSettleNotes.trim(),
+      });
+      if (res.data?.success) {
+        success(res.data.message || `Settled ₹${amt.toLocaleString('en-IN')} successfully!`);
+        setWalletSettleTarget(null);
+        fetchAllData();
+      }
+    } catch (err) {
+      error(err.response?.data?.message || 'Failed to settle vendor wallet balance');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -113,11 +177,64 @@ const AdminSettlements = () => {
     return matchesTab && matchesSearch;
   });
 
+  const summary = analyticsData?.summary || {};
+  const vendorWallets = analyticsData?.vendorWallets || [];
+  const referralAnalytics = analyticsData?.referralAnalytics || {};
+  const levelBreakdown = referralAnalytics.levelBreakdown || [
+    { level: 1, percentage: 8, txCount: 0, totalAmount: 0, purchaseAmount: 0, renewalAmount: 0 },
+    { level: 2, percentage: 6, txCount: 0, totalAmount: 0, purchaseAmount: 0, renewalAmount: 0 },
+    { level: 3, percentage: 3, txCount: 0, totalAmount: 0, purchaseAmount: 0, renewalAmount: 0 },
+    { level: 4, percentage: 2, txCount: 0, totalAmount: 0, purchaseAmount: 0, renewalAmount: 0 },
+    { level: 5, percentage: 1, txCount: 0, totalAmount: 0, purchaseAmount: 0, renewalAmount: 0 },
+  ];
+  const topReferrers = referralAnalytics.topReferrers || [];
+  const allTransactions = analyticsData?.transactions || [];
+  const referralTransactions = referralAnalytics.referralTransactions || [];
+
+  const filteredTransactions = allTransactions.filter((t) => {
+    const matchesType = txTypeFilter === 'all' || t.type === txTypeFilter;
+    const q = searchQuery.trim().toLowerCase();
+    const matchesQ =
+      !q ||
+      (t.vendor?.name || '').toLowerCase().includes(q) ||
+      (t.vendor?.email || '').toLowerCase().includes(q) ||
+      (t.description || '').toLowerCase().includes(q) ||
+      (t.referenceId || '').toLowerCase().includes(q);
+    return matchesType && matchesQ;
+  });
+
+  const filteredReferralTransactions = referralTransactions.filter((t) => {
+    const isRenewal = t.eventType === 'renewal' || /renewal/i.test(t.description || '');
+    const matchesEv =
+      refEventFilter === 'all' ||
+      (refEventFilter === 'renewal' && isRenewal) ||
+      (refEventFilter === 'purchase' && !isRenewal);
+    const q = searchQuery.trim().toLowerCase();
+    const matchesQ =
+      !q ||
+      (t.vendor?.name || '').toLowerCase().includes(q) ||
+      (t.vendor?.email || '').toLowerCase().includes(q) ||
+      (t.description || '').toLowerCase().includes(q) ||
+      (t.referredVendor?.name || '').toLowerCase().includes(q);
+    return matchesEv && matchesQ;
+  });
+
+  const filteredWallets = vendorWallets.filter((w) => {
+    const q = searchQuery.trim().toLowerCase();
+    return (
+      !q ||
+      (w.name || '').toLowerCase().includes(q) ||
+      (w.storeName || '').toLowerCase().includes(q) ||
+      (w.email || '').toLowerCase().includes(q) ||
+      (w.referralCode || '').toLowerCase().includes(q)
+    );
+  });
+
   // Analytics Metrics
   const totalPayoutRequested = settlements.reduce((sum, s) => sum + (s.amount || 0), 0);
-  const pendingCount = settlements.filter((s) => s.status === 'pending').length;
+  const pendingCount = settlements.filter((s) => s.status === 'pending' || s.status === 'requested').length;
   const pendingAmount = settlements
-    .filter((s) => s.status === 'pending')
+    .filter((s) => s.status === 'pending' || s.status === 'requested')
     .reduce((sum, s) => sum + (s.amount || 0), 0);
   const completedAmount = settlements
     .filter((s) => s.status === 'completed')
@@ -125,8 +242,8 @@ const AdminSettlements = () => {
 
   return (
     <AdminLayout
-      title="Vendor Wallet Settlements & Payouts"
-      subtitle="Verify merchant withdrawal requests, transfer funds to store bank accounts, and disburse wallet balances"
+      title="Payouts, Transaction & Referral Analytics"
+      subtitle="Settle vendor wallet referral earnings & sales payouts, and audit 5-level referral & ledger analytics"
       onRefresh={fetchSettlements}
     >
       <div className="space-y-6 font-sans select-none pb-12">
@@ -206,16 +323,46 @@ const AdminSettlements = () => {
 
           <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-2xs flex items-center justify-between">
             <div className="space-y-1">
-              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">PAYOUT METHOD</span>
-              <div className="text-base font-black text-slate-900 leading-tight">
-                NEFT / IMPS / UPI
+              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">REFERRAL COMMISSIONS</span>
+              <div className="text-2xl font-black text-indigo-700 font-mono">
+                ₹{(summary.totalReferralCommissionPaid || 0).toLocaleString('en-IN')}
               </div>
-              <span className="text-[11px] text-slate-500 font-medium block">Direct bank transfer</span>
+              <span className="text-[11px] text-slate-500 font-medium block">
+                {summary.referralTransactionsCount || 0} wallet credits (5 levels)
+              </span>
             </div>
-            <div className="w-11 h-11 rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center">
-              <Building className="w-5 h-5" />
+            <div className="w-11 h-11 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+              <Gift className="w-5 h-5" />
             </div>
           </div>
+        </div>
+
+        {/* SECTION NAVIGATION TABS */}
+        <div className="bg-white p-2 rounded-2xl border border-slate-200 shadow-2xs flex flex-wrap items-center gap-2 text-xs">
+          {[
+            { id: 'settlements', label: `Payout Requests (${pendingCount} pending)`, icon: Send },
+            { id: 'wallets', label: `Vendor Wallets (${vendorWallets.length})`, icon: Wallet },
+            { id: 'transactions', label: `Transaction Analysis (${allTransactions.length})`, icon: Activity },
+            { id: 'referrals', label: `Referral Analysis (5 Levels)`, icon: Users },
+          ].map((item) => {
+            const Icon = item.icon;
+            const active = section === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setSection(item.id)}
+                className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl font-black transition cursor-pointer ${
+                  active
+                    ? 'bg-[#0c2a5e] text-white shadow-sm'
+                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                }`}
+              >
+                <Icon className="w-4 h-4" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
         </div>
 
         {/* Filter Controls & Search */}
@@ -225,7 +372,7 @@ const AdminSettlements = () => {
             <div className="relative flex-1 max-w-md">
               <input
                 type="text"
-                placeholder="Search by store name, vendor email, or account number..."
+                placeholder="Search by vendor, store name, email, referral code, or description..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0c2a5e] transition"
@@ -233,31 +380,80 @@ const AdminSettlements = () => {
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             </div>
 
-            {/* Status Pills */}
-            <div className="flex items-center gap-1.5 overflow-x-auto text-xs">
-              {[
-                { id: 'all', label: 'All Requests' },
-                { id: 'pending', label: `Pending (${pendingCount})` },
-                { id: 'completed', label: 'Completed' },
-                { id: 'rejected', label: 'Rejected' },
-              ].map((tab) => (
-                <button
-                  key={tab.id}
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`px-3.5 py-1.5 rounded-xl font-bold transition cursor-pointer whitespace-nowrap ${
-                    activeTab === tab.id
-                      ? 'bg-[#0c2a5e] text-white shadow-2xs'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
+            {section === 'settlements' && (
+              <div className="flex items-center gap-1.5 overflow-x-auto text-xs">
+                {[
+                  { id: 'all', label: 'All Requests' },
+                  { id: 'pending', label: `Pending (${pendingCount})` },
+                  { id: 'completed', label: 'Completed' },
+                  { id: 'rejected', label: 'Rejected' },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`px-3.5 py-1.5 rounded-xl font-bold transition cursor-pointer whitespace-nowrap ${
+                      activeTab === tab.id
+                        ? 'bg-[#0c2a5e] text-white shadow-2xs'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {section === 'transactions' && (
+              <div className="flex items-center gap-1.5 overflow-x-auto text-xs">
+                {[
+                  { id: 'all', label: 'All Types' },
+                  { id: 'referral_bonus', label: 'Referral Bonus' },
+                  { id: 'order_earning', label: 'Order Earning' },
+                  { id: 'settlement_payout', label: 'Settlement Payout' },
+                  { id: 'dropship_commission', label: 'Dropship Commission' },
+                  { id: 'admin_adjustment', label: 'Adjustments' },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    onClick={() => setTxTypeFilter(tab.id)}
+                    className={`px-3 py-1.5 rounded-xl font-bold transition cursor-pointer whitespace-nowrap ${
+                      txTypeFilter === tab.id
+                        ? 'bg-[#0c2a5e] text-white shadow-2xs'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {section === 'referrals' && (
+              <div className="flex items-center gap-1.5 overflow-x-auto text-xs">
+                {[
+                  { id: 'all', label: 'All Commissions' },
+                  { id: 'purchase', label: 'Initial Purchases' },
+                  { id: 'renewal', label: 'Plan Renewals' },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    onClick={() => setRefEventFilter(tab.id)}
+                    className={`px-3.5 py-1.5 rounded-xl font-bold transition cursor-pointer whitespace-nowrap ${
+                      refEventFilter === tab.id
+                        ? 'bg-[#0c2a5e] text-white shadow-2xs'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 
-        {/* Settlements Table */}
+        {/* SECTION 1: Settlements Table */}
+        {section === 'settlements' && (
         <div className="bg-white rounded-3xl border border-slate-200 shadow-2xs overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
@@ -396,6 +592,429 @@ const AdminSettlements = () => {
             </table>
           </div>
         </div>
+        )}
+
+        {/* SECTION 2: Direct Vendor Wallets Table */}
+        {section === 'wallets' && (
+          <div className="space-y-4">
+            <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div className="text-blue-950">
+                <strong className="font-black">Unsettled Wallet Liability Across Vendors:</strong>{' '}
+                <span className="font-mono font-black text-base ml-1">
+                  ₹{(summary.totalWalletLiability || 0).toLocaleString('en-IN')}
+                </span>
+              </div>
+              <span className="text-blue-700 font-semibold">
+                All referral bonuses (Levels 1-5) and order earnings are stored here until settled by Admin.
+              </span>
+            </div>
+
+            <div className="bg-white rounded-3xl border border-slate-200 shadow-2xs overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider">
+                    <tr>
+                      <th className="py-3.5 px-4">Merchant &amp; Code</th>
+                      <th className="py-3.5 px-4">Bank / UPI</th>
+                      <th className="py-3.5 px-4 text-right">Referral Earned</th>
+                      <th className="py-3.5 px-4 text-right">Order Earned</th>
+                      <th className="py-3.5 px-4 text-right">Settled So Far</th>
+                      <th className="py-3.5 px-4 text-right">Wallet Balance</th>
+                      <th className="py-3.5 px-4 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredWallets.length === 0 ? (
+                      <tr>
+                        <td colSpan="7" className="py-12 text-center text-slate-400">
+                          No vendor wallets with balance or referral activity found.
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredWallets.map((vw) => (
+                        <tr key={vw.vendorId} className="hover:bg-slate-50/80 transition">
+                          <td className="py-3.5 px-4">
+                            <div className="font-bold text-slate-900">{vw.storeName}</div>
+                            <div className="text-[11px] text-slate-500">{vw.name} • {vw.email}</div>
+                            {vw.referralCode && (
+                              <span className="inline-block mt-0.5 text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-100">
+                                {vw.referralCode} ({vw.directReferralsCount} direct)
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-3.5 px-4 text-[11px] text-slate-600">
+                            <div>{vw.bankDetails?.bankName || 'N/A'}</div>
+                            <div className="font-mono font-bold text-slate-800">{vw.bankDetails?.accountNumber || 'Not added'}</div>
+                            {vw.bankDetails?.upiId && <div className="font-mono text-purple-700">UPI: {vw.bankDetails.upiId}</div>}
+                          </td>
+                          <td className="py-3.5 px-4 text-right font-mono font-bold text-indigo-700">
+                            ₹{(vw.referralEarned || 0).toLocaleString('en-IN')}
+                          </td>
+                          <td className="py-3.5 px-4 text-right font-mono font-bold text-emerald-700">
+                            ₹{(vw.orderEarned || 0).toLocaleString('en-IN')}
+                          </td>
+                          <td className="py-3.5 px-4 text-right font-mono font-semibold text-slate-600">
+                            ₹{(vw.settledTotal || 0).toLocaleString('en-IN')}
+                          </td>
+                          <td className="py-3.5 px-4 text-right font-mono font-black text-slate-900 text-sm">
+                            ₹{(vw.walletBalance || 0).toLocaleString('en-IN')}
+                          </td>
+                          <td className="py-3.5 px-4 text-right">
+                            {vw.walletBalance > 0 ? (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenWalletSettle(vw)}
+                                className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs cursor-pointer shadow-xs"
+                              >
+                                Settle Wallet
+                              </button>
+                            ) : (
+                              <span className="text-slate-400 font-semibold">₹0 Due</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* SECTION 3: Transaction Analysis */}
+        {section === 'transactions' && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-2xs">
+                <span className="text-[10px] font-bold text-slate-400 uppercase">TOTAL CREDITS</span>
+                <div className="text-xl font-black text-emerald-700 font-mono mt-1">
+                  ₹{(summary.totalCredits || 0).toLocaleString('en-IN')}
+                </div>
+              </div>
+              <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-2xs">
+                <span className="text-[10px] font-bold text-slate-400 uppercase">TOTAL SETTLED OUT</span>
+                <div className="text-xl font-black text-slate-900 font-mono mt-1">
+                  ₹{(summary.totalDebits || 0).toLocaleString('en-IN')}
+                </div>
+              </div>
+              <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-2xs">
+                <span className="text-[10px] font-bold text-slate-400 uppercase">ORDER EARNINGS</span>
+                <div className="text-xl font-black text-blue-700 font-mono mt-1">
+                  ₹{(summary.totalOrderEarningsCredited || 0).toLocaleString('en-IN')}
+                </div>
+              </div>
+              <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-2xs">
+                <span className="text-[10px] font-bold text-slate-400 uppercase">UNSETTLED LIABILITY</span>
+                <div className="text-xl font-black text-amber-700 font-mono mt-1">
+                  ₹{(summary.totalWalletLiability || 0).toLocaleString('en-IN')}
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-3xl border border-slate-200 shadow-2xs overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider">
+                    <tr>
+                      <th className="py-3.5 px-4">Date &amp; Time</th>
+                      <th className="py-3.5 px-4">Vendor</th>
+                      <th className="py-3.5 px-4">Type</th>
+                      <th className="py-3.5 px-4">Description</th>
+                      <th className="py-3.5 px-4 text-right">Amount</th>
+                      <th className="py-3.5 px-4 text-right">Balance After</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredTransactions.length === 0 ? (
+                      <tr>
+                        <td colSpan="6" className="py-12 text-center text-slate-400">
+                          No wallet transactions match the selected filters.
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredTransactions.slice(0, 200).map((tx) => {
+                        const isCredit = Number(tx.amount || 0) >= 0;
+                        return (
+                          <tr key={tx._id} className="hover:bg-slate-50/80 transition">
+                            <td className="py-3 px-4 text-slate-500 whitespace-nowrap">
+                              {new Date(tx.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}
+                            </td>
+                            <td className="py-3 px-4">
+                              <div className="font-bold text-slate-900">{tx.vendor?.name || 'Vendor'}</div>
+                              <div className="text-[11px] text-slate-400">{tx.vendor?.email || ''}</div>
+                            </td>
+                            <td className="py-3 px-4">
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-slate-100 text-slate-700 border border-slate-200">
+                                {(tx.type || '').replace('_', ' ')}
+                              </span>
+                            </td>
+                            <td className="py-3 px-4 text-slate-700 max-w-md">{tx.description}</td>
+                            <td className={`py-3 px-4 text-right font-mono font-black ${isCredit ? 'text-emerald-700' : 'text-rose-600'}`}>
+                              {isCredit ? '+' : ''}₹{Number(tx.amount || 0).toLocaleString('en-IN')}
+                            </td>
+                            <td className="py-3 px-4 text-right font-mono font-semibold text-slate-700">
+                              ₹{Number(tx.balanceAfter || 0).toLocaleString('en-IN')}
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* SECTION 4: 5-Level Referral Analysis */}
+        {section === 'referrals' && (
+          <div className="space-y-5">
+            {/* Level 1-5 Commission Breakdown */}
+            <div className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200 shadow-2xs space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-black text-slate-900 uppercase tracking-wider">
+                    5-Level Referral Commission Breakdown (8% / 6% / 3% / 2% / 1%)
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Initial Purchases: <strong className="text-slate-800">₹{(summary.initialPurchaseReferralTotal || 0).toLocaleString('en-IN')}</strong> ·
+                    Renewals: <strong className="text-emerald-700">₹{(summary.renewalReferralTotal || 0).toLocaleString('en-IN')}</strong>
+                  </p>
+                </div>
+                <span className="text-xs font-mono font-black px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+                  Total Paid to Wallets: ₹{(summary.totalReferralCommissionPaid || 0).toLocaleString('en-IN')}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-5 gap-3">
+                {levelBreakdown.map((lvl) => (
+                  <div key={lvl.level} className="p-4 rounded-2xl bg-slate-50 border border-slate-200/90 space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-black text-slate-900">Level {lvl.level}</span>
+                      <span className="text-xs font-black px-2 py-0.5 rounded-full bg-[#0c2a5e] text-white">
+                        {lvl.percentage}%
+                      </span>
+                    </div>
+                    <div className="text-xl font-black font-mono text-emerald-700">
+                      ₹{(lvl.totalAmount || 0).toLocaleString('en-IN')}
+                    </div>
+                    <div className="text-[11px] text-slate-500 font-medium">
+                      {lvl.txCount || 0} credits ({lvl.purchaseCount || 0} new · {lvl.renewalCount || 0} renew)
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Top Referrers Leaderboard */}
+            <div className="bg-white rounded-3xl border border-slate-200 shadow-2xs overflow-hidden">
+              <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                <h3 className="text-xs font-black uppercase tracking-wider text-slate-900">
+                  Top Referrers &amp; Unsettled Referral Wallets ({topReferrers.length})
+                </h3>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider">
+                    <tr>
+                      <th className="py-3 px-4">Referrer</th>
+                      <th className="py-3 px-4">Code</th>
+                      <th className="py-3 px-4 text-right">Direct Invites</th>
+                      <th className="py-3 px-4 text-right">Purchase / Renewal Credits</th>
+                      <th className="py-3 px-4 text-right">Total Referral Earned</th>
+                      <th className="py-3 px-4 text-right">Wallet Due</th>
+                      <th className="py-3 px-4 text-right">Settle</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {topReferrers.length === 0 ? (
+                      <tr>
+                        <td colSpan="7" className="py-8 text-center text-slate-400">
+                          No referral commissions credited yet.
+                        </td>
+                      </tr>
+                    ) : (
+                      topReferrers.map((r) => (
+                        <tr key={r.vendorId} className="hover:bg-slate-50/80 transition">
+                          <td className="py-3 px-4">
+                            <div className="font-bold text-slate-900">{r.storeName}</div>
+                            <div className="text-[11px] text-slate-400">{r.name} • {r.email}</div>
+                          </td>
+                          <td className="py-3 px-4 font-mono font-bold text-blue-700">{r.referralCode}</td>
+                          <td className="py-3 px-4 text-right font-mono font-bold">{r.directReferralsCount}</td>
+                          <td className="py-3 px-4 text-right font-mono text-slate-600">
+                            {r.purchaseCommissionCount} / {r.renewalCommissionCount}
+                          </td>
+                          <td className="py-3 px-4 text-right font-mono font-black text-indigo-700">
+                            ₹{(r.referralEarned || 0).toLocaleString('en-IN')}
+                          </td>
+                          <td className="py-3 px-4 text-right font-mono font-black text-slate-900">
+                            ₹{(r.walletBalance || 0).toLocaleString('en-IN')}
+                          </td>
+                          <td className="py-3 px-4 text-right">
+                            {r.walletBalance > 0 ? (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenWalletSettle(r)}
+                                className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] cursor-pointer"
+                              >
+                                Settle
+                              </button>
+                            ) : (
+                              <span className="text-slate-400">Settled</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Referral Commission Ledger */}
+            <div className="bg-white rounded-3xl border border-slate-200 shadow-2xs overflow-hidden">
+              <div className="px-5 py-4 border-b border-slate-100">
+                <h3 className="text-xs font-black uppercase tracking-wider text-slate-900">
+                  Referral Commission Ledger ({filteredReferralTransactions.length})
+                </h3>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider">
+                    <tr>
+                      <th className="py-3 px-4">Date</th>
+                      <th className="py-3 px-4">Recipient Vendor</th>
+                      <th className="py-3 px-4">Level &amp; Event</th>
+                      <th className="py-3 px-4">Details</th>
+                      <th className="py-3 px-4 text-right">Commission</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredReferralTransactions.length === 0 ? (
+                      <tr>
+                        <td colSpan="5" className="py-8 text-center text-slate-400">
+                          No referral commission transactions match the current filter.
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredReferralTransactions.slice(0, 200).map((tx) => {
+                        const isRenewal = tx.eventType === 'renewal' || /renewal/i.test(tx.description || '');
+                        return (
+                          <tr key={tx._id} className="hover:bg-slate-50/80 transition">
+                            <td className="py-3 px-4 text-slate-500 whitespace-nowrap">
+                              {new Date(tx.createdAt).toLocaleDateString('en-IN', { dateStyle: 'medium' })}
+                            </td>
+                            <td className="py-3 px-4">
+                              <div className="font-bold text-slate-900">{tx.vendor?.name || 'Vendor'}</div>
+                              <div className="text-[11px] text-slate-400">{tx.vendor?.email || ''}</div>
+                            </td>
+                            <td className="py-3 px-4 space-x-1.5">
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-blue-50 text-blue-700 border border-blue-200">
+                                Level {tx.referralLevel || 1} ({tx.referralRate || 8}%)
+                              </span>
+                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${isRenewal ? 'bg-amber-50 text-amber-800 border border-amber-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'}`}>
+                                {isRenewal ? 'Renewal' : 'Purchase'}
+                              </span>
+                            </td>
+                            <td className="py-3 px-4 text-slate-700 max-w-md">{tx.description}</td>
+                            <td className="py-3 px-4 text-right font-mono font-black text-emerald-700">
+                              +₹{Number(tx.amount || 0).toLocaleString('en-IN')}
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Direct Wallet Settlement Modal */}
+        {walletSettleTarget && (
+          <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4 animate-fadeIn">
+            <form
+              onSubmit={handleWalletSettleSubmit}
+              className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full p-6 space-y-4 text-xs"
+            >
+              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                <div>
+                  <h3 className="text-base font-black text-slate-900">Settle Vendor Wallet</h3>
+                  <p className="text-xs text-slate-500">{walletSettleTarget.storeName} ({walletSettleTarget.email})</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setWalletSettleTarget(null)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-between">
+                <span className="font-bold text-emerald-800">Available Wallet Balance</span>
+                <span className="text-lg font-black font-mono text-emerald-900">
+                  ₹{Number(walletSettleTarget.walletBalance || 0).toLocaleString('en-IN')}
+                </span>
+              </div>
+
+              <div className="space-y-1">
+                <label className="font-bold text-slate-700 block">Amount to Settle (₹) *</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="1"
+                  max={walletSettleTarget.walletBalance}
+                  required
+                  value={walletSettleAmount}
+                  onChange={(e) => setWalletSettleAmount(e.target.value)}
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold text-slate-900"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="font-bold text-slate-700 block">Bank UTR / Transaction Reference *</label>
+                <input
+                  type="text"
+                  required
+                  value={walletSettleRef}
+                  onChange={(e) => setWalletSettleRef(e.target.value)}
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold text-slate-900"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="font-bold text-slate-700 block">Admin Notes</label>
+                <input
+                  type="text"
+                  value={walletSettleNotes}
+                  onChange={(e) => setWalletSettleNotes(e.target.value)}
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900"
+                />
+              </div>
+
+              <div className="flex items-center gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setWalletSettleTarget(null)}
+                  className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 font-bold cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer disabled:opacity-50"
+                >
+                  {submitting ? 'Settling...' : 'Confirm & Settle Amount'}
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
 
         {/* Process Settlement Modal */}
         {activeSettlement && (

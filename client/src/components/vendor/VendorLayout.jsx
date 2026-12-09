@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import Logo from '../Logo';
 import NotificationDropdown from '../NotificationDropdown';
+import { getS3ViewUrl } from '../../utils/s3File';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import api from '../../services/api';
@@ -334,7 +335,7 @@ const VendorLayout = ({
           >
             <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-[#0c2a5e] to-[#174896] text-white flex items-center justify-center shadow-xs overflow-hidden shrink-0 font-bold text-xs border border-slate-200">
               {(user?.avatar || store?.logo) ? (
-                <img src={user?.avatar || store?.logo} alt="Avatar" className="w-full h-full object-cover rounded-full" />
+                <img src={getS3ViewUrl(user?.avatar || store?.logo)} alt="Avatar" className="w-full h-full object-cover rounded-full" />
               ) : (
                 (storeName || user?.name || 'V').slice(0, 2).toUpperCase()
               )}

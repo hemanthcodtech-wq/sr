@@ -162,7 +162,6 @@ const AdminPlans = () => {
     try {
       const newStatus = !plan.isActive;
       const res = await api.put(`/plans/admin/${plan._id}`, {
-        ...plan,
         isActive: newStatus,
       });
       if (res.data?.success) {

@@ -332,6 +332,14 @@ const AppRoutes = () => {
         }
       />
       <Route
+        path="/admin/referral-analytics"
+        element={
+          <ProtectedRoute allowedRoles={['admin']}>
+            <AdminSettlements initialSection="referrals" />
+          </ProtectedRoute>
+        }
+      />
+      <Route
         path="/admin/settings"
         element={
           <ProtectedRoute allowedRoles={['admin']}>

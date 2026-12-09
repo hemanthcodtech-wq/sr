@@ -10,6 +10,7 @@ const Store = require('../models/Store');
 const Plan = require('../models/Plan');
 const Subscription = require('../models/Subscription');
 const Product = require('../models/Product');
+const { buildPlanSnapshot } = require('../utils/planSnapshot');
 
 /**
  * Seeds a fully active, payment-waived Demo Vendor account with:
@@ -126,6 +127,7 @@ const seedDemoVendor = async () => {
       approvalEmailSent: true,
       enrollmentFeePaid: planFee,
       activePlan: activePlan._id,
+      purchasedPlanSnapshot: buildPlanSnapshot(activePlan, now, expiresAt),
       planExpiresAt: expiresAt,
       paymentDetails: {
         razorpayOrderId: demoOrderId,

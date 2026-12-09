@@ -7,6 +7,8 @@ const path = require('path');
 // Load environment variables
 dotenv.config();
 
+const { normalizeS3UrlForClient } = require('./config/s3');
+
 // Connect to Database
 const mongoose = require('mongoose');
 const connectDB = require('./config/db');
@@ -20,6 +22,7 @@ mongoose.connection.once('open', () => {
 });
 
 const app = express();
+app.set('trust proxy', 1);
 
 // Middlewares
 app.use(
@@ -36,6 +39,35 @@ app.use(
 );
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+
+// Rewrite S3 URLs / relative /api/files/ paths in JSON responses so private S3 assets load cross-origin
+app.use((req, res, next) => {
+  const origJson = res.json.bind(res);
+  res.json = (body) => {
+    if (!body || typeof body !== 'object') {
+      return origJson(body);
+    }
+    try {
+      const host = req.get('host');
+      const backendOrigin = process.env.BACKEND_URL
+        ? process.env.BACKEND_URL.replace(/\/+$/, '')
+        : host
+        ? `${req.protocol}://${host}`
+        : '';
+
+      if (!backendOrigin) return origJson(body);
+
+      const serialized = JSON.stringify(body, (_key, val) =>
+        typeof val === 'string' ? normalizeS3UrlForClient(val, backendOrigin) : val
+      );
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      return res.send(serialized);
+    } catch {
+      return origJson(body);
+    }
+  };
+  next();
+});
 
 if (process.env.NODE_ENV !== 'production') {
   app.use(morgan('dev'));

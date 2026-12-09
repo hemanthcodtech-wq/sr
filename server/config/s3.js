@@ -119,14 +119,46 @@ const buildS3PublicUrl = (key) => {
     return `${customPublicUrl.replace(/\/+$/, '')}/${cleanKey}`;
   }
 
-  if (process.env.AWS_S3_ACCESS_MODE === 'proxy') {
-    const backendUrl = (process.env.BACKEND_URL || '').replace(/\/+$/, '');
-    return `${backendUrl}/api/files/view?key=${encodeURIComponent(cleanKey)}`;
+  if (process.env.AWS_S3_ACCESS_MODE === 'direct') {
+    const bucket = process.env.AWS_S3_BUCKET || BUCKET;
+    const region = process.env.AWS_REGION || REGION;
+    return `https://${bucket}.s3.${region}.amazonaws.com/${cleanKey}`;
   }
 
-  const bucket = process.env.AWS_S3_BUCKET || BUCKET;
-  const region = process.env.AWS_REGION || REGION;
-  return `https://${bucket}.s3.${region}.amazonaws.com/${cleanKey}`;
+  const backendUrl = (process.env.BACKEND_URL || '').replace(/\/+$/, '');
+  return `${backendUrl}/api/files/view?key=${encodeURIComponent(cleanKey)}`;
+};
+
+/**
+ * Rewrite raw S3 bucket URLs or relative /api/files/ paths in API responses
+ * to full backend proxy view/download URLs so private S3 buckets display cleanly.
+ */
+const normalizeS3UrlForClient = (value, backendOrigin = '') => {
+  if (!value || typeof value !== 'string') return value;
+  const trimmed = value.trim();
+  if (!trimmed) return value;
+
+  const cleanOrigin = String(backendOrigin || '').replace(/\/+$/, '');
+
+  if (trimmed.startsWith('/api/files/')) {
+    return cleanOrigin ? `${cleanOrigin}${trimmed}` : trimmed;
+  }
+
+  if (
+    /^https?:\/\/[^/]*\.s3([.-][a-z0-9-]+)?\.amazonaws\.com\//i.test(trimmed) ||
+    /^https?:\/\/s3([.-][a-z0-9-]+)?\.amazonaws\.com\//i.test(trimmed)
+  ) {
+    if (process.env.AWS_S3_ACCESS_MODE === 'direct' || process.env.AWS_S3_PUBLIC_URL || !isS3Configured()) {
+      return value;
+    }
+    const key = extractS3Key(trimmed);
+    if (key) {
+      return `${cleanOrigin}/api/files/view?key=${encodeURIComponent(key)}`;
+    }
+    return `${cleanOrigin}/api/files/view?url=${encodeURIComponent(trimmed)}`;
+  }
+
+  return value;
 };
 
 /**
@@ -294,4 +326,5 @@ module.exports = {
   deleteFromS3,
   extractS3Key,
   buildS3PublicUrl,
+  normalizeS3UrlForClient,
 };

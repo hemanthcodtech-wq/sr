@@ -17,6 +17,17 @@ const subscriptionSchema = new mongoose.Schema(
       ref: 'Plan',
       default: null,
     },
+    planSnapshot: {
+      planId: { type: mongoose.Schema.Types.ObjectId, default: null },
+      title: { type: String, default: '' },
+      price: { type: Number, default: 0 },
+      durationDays: { type: Number, default: 365 },
+      productLimit: { type: Number, default: 500 },
+      features: [{ type: String }],
+      badge: { type: String, default: '' },
+      purchasedAt: { type: Date, default: null },
+      expiresAt: { type: Date, default: null },
+    },
     amountPaid: {
       type: Number,
       required: true,

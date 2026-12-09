@@ -24,6 +24,7 @@ import VendorLayout from '../../components/vendor/VendorLayout';
 import { PageLoader } from '../../components/LoadingScreen';
 import api from '../../services/api';
 import { useToast } from '../../context/ToastContext';
+import { getS3ViewUrl } from '../../utils/s3File';
 
 const STORE_CATEGORIES = [
   'General',
@@ -269,7 +270,7 @@ const VendorStoreProfile = () => {
             <div className="h-44 sm:h-56 md:h-64 w-full relative">
               {formData.banner ? (
                 <img
-                  src={formData.banner}
+                  src={getS3ViewUrl(formData.banner)}
                   alt="Store Banner"
                   className="w-full h-full object-cover"
                 />
@@ -307,7 +308,7 @@ const VendorStoreProfile = () => {
               <div className="relative group/logo">
                 <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-white p-1 shadow-lg border-2 border-white overflow-hidden bg-slate-50">
                   <img
-                    src={formData.logo || '/logo.png'}
+                    src={getS3ViewUrl(formData.logo) || '/logo.png'}
                     onError={(e) => { e.target.onerror = null; e.target.src = '/logo.png'; }}
                     alt="Store Logo"
                     className="w-full h-full object-cover rounded-xl"

@@ -34,11 +34,64 @@ const platformSettingSchema = new mongoose.Schema(
     },
     platformName: {
       type: String,
-      default: 'Sri Venkateswara India',
+      default: 'Sri Venkateswara India (SR Marketplace)',
+    },
+    locationName: {
+      type: String,
+      default: 'Whitefield, Bengaluru, Karnataka',
+    },
+    address: {
+      type: String,
+      default: 'RS Commercial Complex, Whitefield Main Road, Bengaluru, KA - 560066',
+    },
+    city: {
+      type: String,
+      default: 'Bengaluru',
+    },
+    state: {
+      type: String,
+      default: 'Karnataka',
+    },
+    pincode: {
+      type: String,
+      default: '560066',
+    },
+    mapLink: {
+      type: String,
+      default: '',
+    },
+    primaryPhone: {
+      type: String,
+      default: '+91 98765 43210',
+    },
+    secondaryPhone: {
+      type: String,
+      default: '',
+    },
+    whatsappNumber: {
+      type: String,
+      default: '+91 98765 43210',
     },
     supportEmail: {
       type: String,
       default: 'support@srivenkateswaraindia.com',
+    },
+    secondaryEmail: {
+      type: String,
+      default: '',
+    },
+    grievanceEmail: {
+      type: String,
+      default: 'support@srivenkateswaraindia.com',
+    },
+    businessHours: {
+      type: String,
+      default: 'Mon - Sat, 9:00 AM - 9:00 PM IST',
+    },
+    aboutSummary: {
+      type: String,
+      default:
+        'Your premier multi-vendor marketplace connecting you directly with trusted local stores, verified brand outlets, and artisans across India.',
     },
     currency: {
       type: String,

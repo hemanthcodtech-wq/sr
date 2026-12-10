@@ -575,9 +575,14 @@ const AdminBanners = () => {
               <form onSubmit={handleSubmit} className="space-y-5">
                 {/* Image Upload Drop Area */}
                 <div className="space-y-2">
-                  <label className="text-xs font-bold text-slate-700 block">
-                    Banner Graphic Image <span className="text-rose-500">*</span>
-                  </label>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="text-xs font-bold text-slate-700 block">
+                      Banner Graphic Image <span className="text-rose-500">*</span>
+                    </label>
+                    <span className="text-[10.5px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+                      Preferred: 1920×720 px · Ratio 21:9 (or 16:6) · Max 8MB
+                    </span>
+                  </div>
 
                   <input
                     ref={fileInputRef}
@@ -627,8 +632,8 @@ const AdminBanners = () => {
                       <p className="text-xs font-bold text-slate-800">
                         Click to select banner graphic (or drag and drop)
                       </p>
-                      <p className="text-[11px] text-slate-400 mt-1">
-                        Recommended size: 1600 × 600 or 1920 × 700 (JPG, PNG, WEBP, max 10MB)
+                      <p className="text-[11px] text-slate-500 mt-1 font-semibold">
+                        Preferred size: 1920 × 720 px (21:9 wide ratio) or 1600 × 600 px · JPG, PNG, WEBP (Max 8MB)
                       </p>
                     </div>
                   )}

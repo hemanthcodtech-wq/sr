@@ -30,9 +30,12 @@ import {
   Zap,
   Layers,
   ArrowUpRight,
+  Image as ImageIcon,
 } from 'lucide-react';
 import Logo from '../Logo';
 import NotificationDropdown from '../NotificationDropdown';
+import AppInstallButton from '../AppInstallButton';
+import { getStorePath } from '../../utils/storeSlug';
 import { getS3ViewUrl } from '../../utils/s3File';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
@@ -44,7 +47,7 @@ const VendorLayout = ({
   subtitle = 'Manage your store catalog, customer shipments, and earnings',
   actions = null,
 }) => {
-  const { user, logout } = useAuth();
+  const { user, logout, updateUserData, refreshUser } = useAuth();
   const { showToast, success, error, info } = useToast();
   const location = useLocation();
   const navigate = useNavigate();
@@ -79,13 +82,43 @@ const VendorLayout = ({
     fetchStore();
     fetchPendingOrdersCount();
 
-    // Listen for live order updates
+    // Listen for live order & store updates
     const handleOrdersUpdated = () => fetchPendingOrdersCount();
+    const handleStoreUpdated = (evt) => {
+      const updatedStore = evt?.detail;
+      if (updatedStore) {
+        setStoreData((prev) => ({ ...(prev || {}), store: updatedStore }));
+        setStoreFormData({
+          storeName: updatedStore.storeName || '',
+          category: updatedStore.category || 'Electronics',
+          phone: updatedStore.phone || '',
+          description: updatedStore.description || '',
+          address: {
+            street: updatedStore.address?.street || '',
+            landmark: updatedStore.address?.landmark || '',
+            city: updatedStore.address?.city || '',
+            state: updatedStore.address?.state || '',
+            zipCode: updatedStore.address?.zipCode || '',
+          },
+          bankDetails: {
+            accountHolder: updatedStore.bankDetails?.accountHolder || '',
+            bankName: updatedStore.bankDetails?.bankName || '',
+            accountNumber: updatedStore.bankDetails?.accountNumber || '',
+            ifscCode: updatedStore.bankDetails?.ifscCode || '',
+            upiId: updatedStore.bankDetails?.upiId || '',
+          },
+        });
+      } else {
+        fetchStore();
+      }
+    };
     window.addEventListener('orders-updated', handleOrdersUpdated);
+    window.addEventListener('store-updated', handleStoreUpdated);
     const interval = setInterval(fetchPendingOrdersCount, 12000);
 
     return () => {
       window.removeEventListener('orders-updated', handleOrdersUpdated);
+      window.removeEventListener('store-updated', handleStoreUpdated);
       clearInterval(interval);
     };
   }, []);
@@ -182,9 +215,19 @@ const VendorLayout = ({
     try {
       const res = await api.put('/vendors/my-store', storeFormData);
       if (res.data?.success) {
+        const updatedStore = res.data.store;
+        if (updatedStore) {
+          setStoreData((prev) => ({ ...(prev || {}), store: updatedStore }));
+          if (user) {
+            updateUserData({ ...user, phone: updatedStore.phone || user.phone, store: updatedStore });
+          }
+          window.dispatchEvent(new CustomEvent('store-updated', { detail: updatedStore }));
+        } else {
+          fetchStore();
+        }
+        refreshUser?.();
         success('Store profile & bank details saved successfully!');
         setStoreSettingsModalOpen(false);
-        fetchStore();
       }
     } catch (err) {
       error(err.response?.data?.message || 'Failed to update store');
@@ -251,6 +294,12 @@ const VendorLayout = ({
       shortTitle: 'Profile',
       path: '/vendor/profile',
       icon: Store,
+    },
+    {
+      title: 'Store Hero Banners',
+      shortTitle: 'Banners',
+      path: '/vendor/banners',
+      icon: ImageIcon,
     },
   ];
 
@@ -325,6 +374,9 @@ const VendorLayout = ({
             <span>Store Profile</span>
           </Link>
 
+          {/* Download Vendor App CTA */}
+          <AppInstallButton role="vendor" variant="compact" />
+
           {/* Real-time Notification Bell Dropdown */}
           <NotificationDropdown variant="light" role="vendor" />
 
@@ -334,8 +386,16 @@ const VendorLayout = ({
             className="flex items-center gap-2 pl-1.5 sm:pl-2 border-l border-slate-200 hover:opacity-80 transition cursor-pointer"
           >
             <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-[#0c2a5e] to-[#174896] text-white flex items-center justify-center shadow-xs overflow-hidden shrink-0 font-bold text-xs border border-slate-200">
-              {(user?.avatar || store?.logo) ? (
-                <img src={getS3ViewUrl(user?.avatar || store?.logo)} alt="Avatar" className="w-full h-full object-cover rounded-full" />
+              {(store?.logo || user?.avatar) ? (
+                <img
+                  src={getS3ViewUrl(store?.logo || user?.avatar)}
+                  alt="Avatar"
+                  onError={(e) => {
+                    e.currentTarget.onerror = null;
+                    e.currentTarget.src = '/logo.png';
+                  }}
+                  className="w-full h-full object-cover rounded-full"
+                />
               ) : (
                 (storeName || user?.name || 'V').slice(0, 2).toUpperCase()
               )}
@@ -391,7 +451,7 @@ const VendorLayout = ({
               <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-amber-500 to-amber-600 text-slate-950 font-black text-xs flex items-center justify-center shrink-0 shadow-2xs overflow-hidden">
                 {store?.logo ? (
                   <img
-                    src={store.logo}
+                    src={getS3ViewUrl(store.logo)}
                     alt={storeName}
                     className="w-full h-full object-cover"
                     onError={(e) => {
@@ -480,7 +540,7 @@ const VendorLayout = ({
                   </button>
                   {store?._id && (
                     <Link
-                      to={`/stores/${store.vendor?._id || store.vendor || store._id}`}
+                      to={getStorePath(store)}
                       target="_blank"
                       className="p-1.5 rounded-xl bg-white border border-slate-200 text-slate-700 hover:text-[#0c2a5e] hover:bg-slate-50 transition cursor-pointer shadow-2xs"
                       title="View Public Storefront"
@@ -501,15 +561,16 @@ const VendorLayout = ({
               </button>
             )}
 
-            {/* Bottom Promote Banner & Sign Out */}
+            {/* Bottom 5-Level Referral Network & Sign Out */}
             <div className="pt-2 border-t border-slate-200/80 space-y-2">
+              {!sidebarCollapsed && <AppInstallButton role="vendor" variant="sidebar" />}
               {!sidebarCollapsed ? (
                 <div className="bg-gradient-to-br from-blue-50/80 to-indigo-50/60 rounded-2xl p-3 text-center space-y-1.5 border border-blue-200/80 shadow-2xs backdrop-blur-xs">
                   <div className="text-[11px] font-black text-[#0c2a5e]">
-                    Invite Vendors &amp; Earn ₹200
+                    5-Level Partner Network
                   </div>
-                  <p className="text-[10px] text-slate-500 leading-snug">
-                    Earn ₹200 instant reward when a merchant activates their store using your code.
+                  <p className="text-[10px] text-slate-600 leading-snug">
+                    Earn <strong>8% · 6% · 3% · 2% · 1%</strong> commission on plan purchases &amp; renewals.
                   </p>
                   <button
                     type="button"
@@ -525,7 +586,7 @@ const VendorLayout = ({
                   type="button"
                   onClick={handleCopyLink}
                   className="w-full py-2.5 flex items-center justify-center rounded-xl bg-blue-50 text-blue-700 hover:bg-blue-100 transition cursor-pointer"
-                  title="Copy Invite Link (Earn ₹200)"
+                  title="Copy 5-Level Referral Invite Link"
                 >
                   <Share2 className="w-4 h-4 text-blue-600" />
                 </button>
@@ -548,13 +609,13 @@ const VendorLayout = ({
 
         {/* Mobile Drawer (Visible on < lg) */}
         {mobileDrawerOpen && (
-          <div className="fixed inset-0 z-50 lg:hidden">
+          <div className="fixed inset-0 z-[60] lg:hidden">
             <div
               className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs transition-opacity"
               onClick={() => setMobileDrawerOpen(false)}
             />
-            <div className="fixed inset-y-0 left-0 w-72 bg-white/95 backdrop-blur-2xl text-slate-800 shadow-2xl flex flex-col justify-between z-50 p-4 border-r border-white/60">
-              <div className="space-y-4">
+            <div className="fixed inset-y-0 left-0 w-72 max-h-[100dvh] bg-white/95 backdrop-blur-2xl text-slate-800 shadow-2xl flex flex-col overflow-hidden z-50 border-r border-white/60">
+              <div className="p-4 pb-3 shrink-0 space-y-3 border-b border-slate-100">
                 <div className="flex items-center justify-between pb-3 border-b border-slate-200">
                   <div className="flex items-center gap-2">
                     <img src="/logo.png" alt="Logo" className="h-8 w-auto object-contain" />
@@ -573,62 +634,75 @@ const VendorLayout = ({
 
                 {/* Mobile Store Profile */}
                 <div className="p-3 rounded-2xl bg-white border border-slate-200 shadow-xs flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-[#0c2a5e] to-[#174896] text-white flex items-center justify-center font-black text-xs">
-                    {(storeName || 'SR').slice(0, 2).toUpperCase()}
+                  <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-[#0c2a5e] to-[#174896] text-white flex items-center justify-center font-black text-xs shrink-0 overflow-hidden border border-slate-200">
+                    {store?.logo ? (
+                      <img
+                        src={getS3ViewUrl(store.logo)}
+                        alt={storeName}
+                        onError={(e) => {
+                          e.currentTarget.onerror = null;
+                          e.currentTarget.src = '/logo.png';
+                        }}
+                        className="w-full h-full object-cover rounded-full"
+                      />
+                    ) : (
+                      (storeName || 'SR').slice(0, 2).toUpperCase()
+                    )}
                   </div>
                   <div className="overflow-hidden leading-tight">
                     <span className="font-extrabold text-xs text-slate-900 truncate block">{storeName}</span>
                     <span className="text-[10px] text-emerald-600 font-bold">Verified Merchant</span>
                   </div>
                 </div>
-
-                {/* Mobile Navigation */}
-                <nav className="space-y-1 text-xs font-bold">
-                  {navItems.map((item) => {
-                    const Icon = item.icon;
-                    const isActive = location.pathname === item.path;
-
-                    return (
-                      <Link
-                        key={item.path}
-                        to={item.path}
-                        onClick={() => setMobileDrawerOpen(false)}
-                        className={`flex items-center gap-3 px-3 py-2.5 rounded-xl transition ${
-                          isActive
-                            ? 'bg-[#071d42] text-white font-extrabold shadow-sm'
-                            : 'text-slate-600 hover:bg-slate-100'
-                        }`}
-                      >
-                        <Icon className={`w-4 h-4 ${isActive ? 'text-amber-400' : 'text-slate-400'}`} />
-                        <span className="flex-1 flex items-center justify-between">
-                          <span>{item.title}</span>
-                          {item.badge && (
-                            <span className={`text-[9px] font-black uppercase px-1.5 py-0.5 rounded-full ${
-                              isActive ? 'bg-amber-400 text-slate-950' : 'bg-amber-100 text-amber-900'
-                            }`}>
-                              {item.badge}
-                            </span>
-                          )}
-                        </span>
-                      </Link>
-                    );
-                  })}
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMobileDrawerOpen(false);
-                      openRenewModal();
-                    }}
-                    className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-emerald-700 bg-emerald-50 text-left font-bold cursor-pointer"
-                  >
-                    <RefreshCw className="w-4 h-4 text-emerald-600" />
-                    <span>Renew Store Plan</span>
-                  </button>
-                </nav>
               </div>
 
-              <div className="pt-4 border-t border-slate-200 space-y-2">
+              {/* Scrollable Mobile Navigation */}
+              <nav className="flex-1 overflow-y-auto overscroll-contain p-4 pt-3 space-y-1 text-xs font-bold">
+                {navItems.map((item) => {
+                  const Icon = item.icon;
+                  const isActive = location.pathname === item.path;
+
+                  return (
+                    <Link
+                      key={item.path}
+                      to={item.path}
+                      onClick={() => setMobileDrawerOpen(false)}
+                      className={`flex items-center gap-3 px-3 py-2.5 rounded-xl transition ${
+                        isActive
+                          ? 'bg-[#071d42] text-white font-extrabold shadow-sm'
+                          : 'text-slate-600 hover:bg-slate-100'
+                      }`}
+                    >
+                      <Icon className={`w-4 h-4 ${isActive ? 'text-amber-400' : 'text-slate-400'}`} />
+                      <span className="flex-1 flex items-center justify-between">
+                        <span>{item.title}</span>
+                        {item.badge && (
+                          <span className={`text-[9px] font-black uppercase px-1.5 py-0.5 rounded-full ${
+                            isActive ? 'bg-amber-400 text-slate-950' : 'bg-amber-100 text-amber-900'
+                          }`}>
+                            {item.badge}
+                          </span>
+                        )}
+                      </span>
+                    </Link>
+                  );
+                })}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileDrawerOpen(false);
+                    openRenewModal();
+                  }}
+                  className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-emerald-700 bg-emerald-50 text-left font-bold cursor-pointer"
+                >
+                  <RefreshCw className="w-4 h-4 text-emerald-600" />
+                  <span>Renew Store Plan</span>
+                </button>
+              </nav>
+
+              <div className="shrink-0 p-4 pt-3 pb-5 border-t border-slate-200 bg-white space-y-2">
+                <AppInstallButton role="vendor" variant="sidebar" />
                 <Link
                   to="/"
                   onClick={() => setMobileDrawerOpen(false)}

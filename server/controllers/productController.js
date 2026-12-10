@@ -146,7 +146,7 @@ exports.getProducts = async (req, res, next) => {
 
     const [products, total] = await Promise.all([
       Product.find(query)
-        .populate('store', 'storeName logo rating numReviews')
+        .populate('store', 'storeName slug logo rating numReviews')
         .populate('vendor', 'name email role')
         .sort(sortOption)
         .skip(skip)
@@ -181,7 +181,7 @@ exports.getProductById = async (req, res, next) => {
     }
 
     const product = await Product.findById(req.params.id)
-      .populate('store', 'storeName logo banner description phone email rating numReviews')
+      .populate('store', 'storeName slug logo banner description phone email rating numReviews')
       .populate('vendor', 'name email');
 
     if (!product) {

@@ -4,8 +4,10 @@ const {
   getDashboardStats,
   getAllVendors,
   updateVendorStatus,
+  getPublicSiteSettings,
   getPlatformSettings,
   updatePlatformSettings,
+  getSidebarCounts,
   getMerchantApplications,
   reviewMerchantApplication,
   settleVendorWallet,
@@ -18,6 +20,8 @@ const {
 const { protect, authorize } = require('../middleware/auth');
 const { runPlanExpirySweeper } = require('../services/planSweeperService');
 
+router.get('/public-settings', getPublicSiteSettings);
+router.get('/sidebar-counts', protect, authorize('admin'), getSidebarCounts);
 router.get('/dashboard-stats', protect, authorize('admin'), getDashboardStats);
 router.get('/commissions', protect, authorize('admin'), getAdminCommissionLedger);
 router.get('/wallet-referral-analytics', protect, authorize('admin'), getWalletAndReferralAnalytics);

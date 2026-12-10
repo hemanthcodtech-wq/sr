@@ -808,24 +808,59 @@ exports.updateStore = async (req, res, next) => {
 
     if (mongoose.connection.readyState !== 1) {
       const store = mockStores[0];
-      Object.assign(store, { storeName, category, description, phone, email, address, logo, banner, bankDetails });
+      if (storeName !== undefined) store.storeName = storeName;
+      if (category !== undefined) store.category = category;
+      if (description !== undefined) store.description = description;
+      if (phone !== undefined) store.phone = phone;
+      if (email !== undefined) store.email = email;
+      if (address !== undefined) store.address = address;
+      if (bankDetails !== undefined) store.bankDetails = bankDetails;
+      if (logo) store.logo = logo;
+      if (banner) store.banner = banner;
       return res.status(200).json({ success: true, store });
     }
 
-    const filter = req.user.store
-      ? { $or: [{ vendor: req.user._id }, { _id: req.user.store }] }
+    const storeRefId = req.user.store?._id || req.user.store;
+    const filter = storeRefId
+      ? { $or: [{ vendor: req.user._id }, { _id: storeRefId }] }
       : { vendor: req.user._id };
 
-    const updateFields = { storeName, description, phone, email, address, bankDetails };
-    if (category) updateFields.category = category;
-    if (logo) updateFields.logo = logo;
-    if (banner) updateFields.banner = banner;
+    const store = await Store.findOne(filter);
+    if (!store) {
+      return res.status(404).json({ success: false, message: 'Store profile not found for this vendor.' });
+    }
 
-    const store = await Store.findOneAndUpdate(
-      filter,
-      updateFields,
-      { new: true, runValidators: true }
-    ).populate('activePlan');
+    if (storeName !== undefined && String(storeName).trim()) {
+      const trimmedName = String(storeName).trim();
+      if (trimmedName !== store.storeName) {
+        store.storeName = trimmedName;
+        store.slug = undefined;
+      }
+    }
+    if (description !== undefined) store.description = description;
+    if (phone !== undefined && String(phone).trim()) store.phone = String(phone).trim();
+    if (email !== undefined) store.email = email;
+    if (category) store.category = category;
+    if (address !== undefined && address && typeof address === 'object') {
+      const existingAddress = store.address?.toObject ? store.address.toObject() : store.address || {};
+      store.address = { ...existingAddress, ...address };
+      store.markModified('address');
+    }
+    if (bankDetails !== undefined && bankDetails && typeof bankDetails === 'object') {
+      const existingBank = store.bankDetails?.toObject ? store.bankDetails.toObject() : store.bankDetails || {};
+      store.bankDetails = { ...existingBank, ...bankDetails };
+      store.markModified('bankDetails');
+    }
+    if (logo) store.logo = logo;
+    if (banner) store.banner = banner;
+
+    await store.save();
+    await store.populate('activePlan');
+
+    // Sync basic vendor phone on User when updated
+    if (phone !== undefined && String(phone).trim() && store.vendor) {
+      await User.findByIdAndUpdate(store.vendor, { phone: String(phone).trim() }).catch(() => {});
+    }
 
     res.status(200).json({ success: true, store });
   } catch (err) {
@@ -1075,8 +1110,16 @@ exports.getPublicStores = async (req, res, next) => {
     const enrichedStores = stores.map((s) => {
       const sId = s._id.toString();
       const vId = (s.vendor?._id || s.vendor || '').toString();
+      const computedSlug =
+        s.slug ||
+        String(s.storeName || '')
+          .toLowerCase()
+          .trim()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-+|-+$/g, '');
       return {
         ...s,
+        slug: computedSlug,
         productCount: countMap[sId] || (vId ? countMap[vId] : 0) || 0,
       };
     });
@@ -1133,19 +1176,42 @@ exports.getPublicStoreByIdOrSlug = async (req, res, next) => {
       });
     }
 
-    const isObjectId = mongoose.Types.ObjectId.isValid(idOrSlug);
+    const cleanParam = decodeURIComponent(String(idOrSlug || '')).trim();
+    const toSlug = (val = '') =>
+      String(val || '')
+        .toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '');
+
+    const isObjectId = mongoose.Types.ObjectId.isValid(cleanParam);
     let store;
     if (isObjectId) {
       // Find store by Vendor ID OR Store _id
       store = await Store.findOne({
-        $or: [{ vendor: idOrSlug }, { _id: idOrSlug }],
+        $or: [{ vendor: cleanParam }, { _id: cleanParam }],
         status: 'active',
       }).populate('vendor', 'name email phone avatar role');
     } else {
+      const lowerSlug = cleanParam.toLowerCase();
       store = await Store.findOne({
-        slug: idOrSlug,
+        slug: lowerSlug,
         status: 'active',
       }).populate('vendor', 'name email phone avatar role');
+
+      if (!store) {
+        // Fallback: match normalized storeName or legacy slug
+        const activeList = await Store.find({ status: 'active' }).populate(
+          'vendor',
+          'name email phone avatar role'
+        );
+        store =
+          activeList.find(
+            (s) =>
+              toSlug(s.storeName) === lowerSlug ||
+              toSlug(s.slug) === lowerSlug
+          ) || null;
+      }
     }
 
     if (!store) {

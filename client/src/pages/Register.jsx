@@ -500,7 +500,7 @@ const Register = () => {
                     )}
                   </div>
                   <p className="text-[10px] sm:text-[11px] text-slate-500 line-clamp-1 sm:line-clamp-none mt-0.5">
-                    Upload photo for orders &amp; store profile.
+                    Preferred: 400×400 px (1:1 Square) · JPG, PNG, WEBP (Max 5MB)
                   </p>
                   <div className="flex items-center gap-2 pt-1">
                     <button
@@ -757,8 +757,8 @@ const Register = () => {
                             <p className="text-xs font-bold text-slate-800">
                               Upload Aadhaar Document *
                             </p>
-                            <p className="text-[9px] text-slate-400">
-                              PDF, JPG, PNG (Max 10MB)
+                            <p className="text-[9px] text-slate-500 font-semibold">
+                              Preferred: 1200×800 px (3:2) · PDF, JPG, PNG (Max 10MB)
                             </p>
                           </div>
                         </div>
@@ -873,8 +873,8 @@ const Register = () => {
                             <p className="text-xs font-bold text-slate-800">
                               Upload PAN Document *
                             </p>
-                            <p className="text-[9px] text-slate-400">
-                              PDF, JPG, PNG (Max 10MB)
+                            <p className="text-[9px] text-slate-500 font-semibold">
+                              Preferred: 1200×800 px (3:2) · PDF, JPG, PNG (Max 10MB)
                             </p>
                           </div>
                         </div>

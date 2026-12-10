@@ -15,6 +15,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import Logo from '../components/Logo';
+import AppInstallButton from '../components/AppInstallButton';
 
 const Login = () => {
   const [email, setEmail] = useState('');
@@ -228,6 +229,9 @@ const Login = () => {
                 Create an Account
               </Link>
             </div>
+
+            {/* Download Customer App CTA */}
+            <AppInstallButton role="customer" variant="card" />
 
             {/* Discreet Collapsed Quick Fill for Testing */}
             <details className="pt-1 text-[11px] sm:text-xs text-slate-400 cursor-pointer">

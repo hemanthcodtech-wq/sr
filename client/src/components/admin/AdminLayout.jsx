@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import Logo from '../Logo';
 import NotificationDropdown from '../NotificationDropdown';
+import AppInstallButton from '../AppInstallButton';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import api from '../../services/api';
@@ -39,7 +40,13 @@ const AdminLayout = ({ children, title = 'Dashboard Overview', subtitle = '', on
   const location = useLocation();
   const navigate = useNavigate();
   const [refreshing, setRefreshing] = useState(false);
-  const [pendingApprovalsCount, setPendingApprovalsCount] = useState(0);
+  const [sidebarCounts, setSidebarCounts] = useState({
+    vendors: 0,
+    dropshipOrders: 0,
+    vendorOrders: 0,
+    payouts: 0,
+    notifications: 0,
+  });
 
   // Sidebar collapse state with localStorage persistence
   const [isCollapsed, setIsCollapsed] = useState(() => {
@@ -53,30 +60,42 @@ const AdminLayout = ({ children, title = 'Dashboard Overview', subtitle = '', on
   // Mobile drawer open state
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
 
-  // Fetch pending applications count for live alerts & sidebar badges
-  const fetchPendingApprovals = async () => {
+  // Fetch live pending action counts for every sidebar link (Vendors, Dropship Orders, Vendor Orders, Payouts)
+  const fetchSidebarCounts = async () => {
     try {
-      const res = await api.get('/admin/applications');
-      if (res.data?.success) {
-        const count = (res.data.applications || []).filter(
-          (a) => a.status === 'pending_admin_approval' || a.status === 'pending'
-        ).length;
-        setPendingApprovalsCount(count);
+      const res = await api.get('/admin/sidebar-counts');
+      if (res.data?.success && res.data.counts) {
+        setSidebarCounts(res.data.counts);
       }
-    } catch (err) {
-      // Quiet fail if network glitch
+    } catch {
+      // Quiet fallback to applications count if needed
+      try {
+        const res = await api.get('/admin/applications');
+        if (res.data?.success) {
+          const count = (res.data.applications || []).filter(
+            (a) => a.status === 'pending_admin_approval' || a.status === 'pending'
+          ).length;
+          setSidebarCounts((prev) => ({ ...prev, vendors: count }));
+        }
+      } catch {
+        // quiet fail
+      }
     }
   };
 
   useEffect(() => {
-    fetchPendingApprovals();
-    const interval = setInterval(fetchPendingApprovals, 12000);
-    const handleUpdate = () => fetchPendingApprovals();
+    fetchSidebarCounts();
+    const interval = setInterval(fetchSidebarCounts, 12000);
+    const handleUpdate = () => fetchSidebarCounts();
     window.addEventListener('vendor-approvals-changed', handleUpdate);
+    window.addEventListener('orders-updated', handleUpdate);
+    window.addEventListener('settlements-updated', handleUpdate);
     window.addEventListener('focus', handleUpdate);
     return () => {
       clearInterval(interval);
       window.removeEventListener('vendor-approvals-changed', handleUpdate);
+      window.removeEventListener('orders-updated', handleUpdate);
+      window.removeEventListener('settlements-updated', handleUpdate);
       window.removeEventListener('focus', handleUpdate);
     };
   }, []);
@@ -101,7 +120,7 @@ const AdminLayout = ({ children, title = 'Dashboard Overview', subtitle = '', on
 
   const handleRefreshClick = async () => {
     setRefreshing(true);
-    await fetchPendingApprovals();
+    await fetchSidebarCounts();
     if (onRefresh) {
       await onRefresh();
     } else {
@@ -122,8 +141,11 @@ const AdminLayout = ({ children, title = 'Dashboard Overview', subtitle = '', on
       shortTitle: 'Vendors',
       path: '/admin/vendors',
       icon: Store,
-      badge: pendingApprovalsCount > 0 ? pendingApprovalsCount : null,
-      badgeAlert: pendingApprovalsCount > 0,
+      badge: sidebarCounts.vendors > 0 ? sidebarCounts.vendors : null,
+      badgeAlert: sidebarCounts.vendors > 0,
+      badgeClass: 'bg-amber-400 text-slate-950',
+      pingClass: 'bg-amber-400',
+      dotClass: 'bg-amber-500',
     },
     {
       title: 'Central Products Catalog',
@@ -142,12 +164,22 @@ const AdminLayout = ({ children, title = 'Dashboard Overview', subtitle = '', on
       shortTitle: 'Dropship',
       path: '/admin/dropshipping',
       icon: Truck,
+      badge: sidebarCounts.dropshipOrders > 0 ? sidebarCounts.dropshipOrders : null,
+      badgeAlert: sidebarCounts.dropshipOrders > 0,
+      badgeClass: 'bg-sky-600 text-white',
+      pingClass: 'bg-sky-400',
+      dotClass: 'bg-sky-500',
     },
     {
       title: 'Vendor Orders',
       shortTitle: 'Orders',
       path: '/admin/vendor-orders',
       icon: ShoppingBag,
+      badge: sidebarCounts.vendorOrders > 0 ? sidebarCounts.vendorOrders : null,
+      badgeAlert: sidebarCounts.vendorOrders > 0,
+      badgeClass: 'bg-emerald-600 text-white',
+      pingClass: 'bg-emerald-400',
+      dotClass: 'bg-emerald-500',
     },
     {
       title: 'Vendor Plans',
@@ -172,6 +204,11 @@ const AdminLayout = ({ children, title = 'Dashboard Overview', subtitle = '', on
       shortTitle: 'Payouts',
       path: '/admin/settlements',
       icon: Banknote,
+      badge: sidebarCounts.payouts > 0 ? sidebarCounts.payouts : null,
+      badgeAlert: sidebarCounts.payouts > 0,
+      badgeClass: 'bg-rose-600 text-white',
+      pingClass: 'bg-rose-400',
+      dotClass: 'bg-rose-500',
     },
     {
       title: 'Transactions & Referrals',
@@ -194,10 +231,20 @@ const AdminLayout = ({ children, title = 'Dashboard Overview', subtitle = '', on
       title: 'Vendors',
       path: '/admin/vendors',
       icon: Store,
-      badge: pendingApprovalsCount > 0 ? pendingApprovalsCount : null,
+      badge: sidebarCounts.vendors > 0 ? sidebarCounts.vendors : null,
     },
-    { title: 'Products', path: '/admin/products', icon: Package },
-    { title: 'Orders', path: '/admin/vendor-orders', icon: ShoppingBag },
+    {
+      title: 'Payouts',
+      path: '/admin/settlements',
+      icon: Banknote,
+      badge: sidebarCounts.payouts > 0 ? sidebarCounts.payouts : null,
+    },
+    {
+      title: 'Orders',
+      path: '/admin/vendor-orders',
+      icon: ShoppingBag,
+      badge: sidebarCounts.vendorOrders > 0 ? sidebarCounts.vendorOrders : null,
+    },
     { title: 'Settings', path: '/admin/settings', icon: Settings },
   ];
 
@@ -315,11 +362,11 @@ const AdminLayout = ({ children, title = 'Dashboard Overview', subtitle = '', on
                     <div className="flex items-center gap-1.5 ml-auto">
                       {item.badgeAlert && (
                         <span className="relative flex h-2 w-2" title="Pending Actions">
-                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
-                          <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
+                          <span className={`animate-ping absolute inline-flex h-full w-full rounded-full ${item.pingClass || 'bg-amber-400'} opacity-75`}></span>
+                          <span className={`relative inline-flex rounded-full h-2 w-2 ${item.dotClass || 'bg-amber-500'}`}></span>
                         </span>
                       )}
-                      <span className="w-6 h-6 min-w-[24px] rounded-full bg-[#f59e0b] text-slate-950 font-black text-xs flex items-center justify-center shadow-xs">
+                      <span className={`px-1.5 h-5 min-w-[22px] rounded-full font-black text-[11px] flex items-center justify-center shadow-xs ${item.badgeClass || 'bg-[#f59e0b] text-slate-950'}`}>
                         {item.badge}
                       </span>
                     </div>
@@ -327,9 +374,9 @@ const AdminLayout = ({ children, title = 'Dashboard Overview', subtitle = '', on
 
                   {/* Collapsed Pulsing Dot Indicator */}
                   {isCollapsed && item.badge && (
-                    <span className="absolute top-1.5 right-1.5 flex h-4 w-4">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
-                      <span className="relative inline-flex items-center justify-center rounded-full h-4 w-4 bg-[#f59e0b] text-[9px] font-black text-slate-950 ring-2 ring-white">
+                    <span className="absolute top-1.5 right-1.5 flex h-4 min-w-[16px]">
+                      <span className={`animate-ping absolute inline-flex h-full w-full rounded-full ${item.pingClass || 'bg-amber-400'} opacity-75`}></span>
+                      <span className={`relative inline-flex items-center justify-center rounded-full h-4 min-w-[16px] px-1 text-[9px] font-black ring-2 ring-white ${item.badgeClass || 'bg-[#f59e0b] text-slate-950'}`}>
                         {item.badge}
                       </span>
                     </span>
@@ -439,11 +486,11 @@ const AdminLayout = ({ children, title = 'Dashboard Overview', subtitle = '', on
                       <div className="flex items-center gap-1.5">
                         {item.badgeAlert && (
                           <span className="relative flex h-2 w-2">
-                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
-                            <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
+                            <span className={`animate-ping absolute inline-flex h-full w-full rounded-full ${item.pingClass || 'bg-amber-400'} opacity-75`}></span>
+                            <span className={`relative inline-flex rounded-full h-2 w-2 ${item.dotClass || 'bg-amber-500'}`}></span>
                           </span>
                         )}
-                        <span className="w-6 h-6 min-w-[24px] rounded-full bg-[#f59e0b] text-slate-950 font-black text-xs flex items-center justify-center shadow-xs">
+                        <span className={`px-1.5 h-5 min-w-[22px] rounded-full font-black text-[11px] flex items-center justify-center shadow-xs ${item.badgeClass || 'bg-[#f59e0b] text-slate-950'}`}>
                           {item.badge}
                         </span>
                       </div>
@@ -455,6 +502,7 @@ const AdminLayout = ({ children, title = 'Dashboard Overview', subtitle = '', on
 
             {/* Pinned Drawer Footer Actions (always reachable & visible) */}
             <div className="shrink-0 p-4 pt-3 pb-5 border-t border-slate-100 bg-white space-y-1.5">
+              <AppInstallButton role="admin" variant="sidebar" className="mb-1" />
               <a
                 href="https://wukusy.app/dropshiper/orders"
                 target="_blank"
@@ -507,6 +555,9 @@ const AdminLayout = ({ children, title = 'Dashboard Overview', subtitle = '', on
 
           {/* Right Header Badges & Actions */}
           <div className="flex items-center gap-2 sm:gap-4">
+            {/* Download Admin App CTA */}
+            <AppInstallButton role="admin" variant="compact" />
+
             {/* DeoDap Order Delivery Portal Quick Link */}
             <a
               href="https://wukusy.app/dropshiper/orders"

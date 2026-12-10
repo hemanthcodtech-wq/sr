@@ -3,7 +3,8 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { useToast } from './ToastContext';
 import { useAuth } from './AuthContext';
 
-const CartContext = createContext(null);
+const CartContext =
+  globalThis.__SV_CART_CONTEXT__ || (globalThis.__SV_CART_CONTEXT__ = createContext(null));
 
 export const CartProvider = ({ children }) => {
   const { success, info, error } = useToast();

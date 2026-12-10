@@ -56,7 +56,7 @@ const BottomNav = () => {
       {/* Fixed Bottom Bar on Mobile/Tablet */}
       <nav
         aria-label="Mobile Bottom Navigation"
-        className="fixed bottom-0 left-0 right-0 z-50 bg-white/95 backdrop-blur-lg border-t border-slate-200/90 shadow-[0_-4px_25px_rgba(0,0,0,0.07)] md:hidden transition-all"
+        className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-lg border-t border-slate-200/90 shadow-[0_-4px_25px_rgba(0,0,0,0.07)] md:hidden transition-all"
       >
         <div className="grid grid-cols-5 items-center h-16 px-1 max-w-lg mx-auto">
           {/* 1. HOME */}

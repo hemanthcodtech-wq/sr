@@ -71,7 +71,7 @@ const Terms = () => {
               <strong>PCI-DSS Security:</strong> We do not store your complete card numbers, CVV, or banking PINs on our servers. All payment credentials are encrypted and handled directly by Razorpay&apos;s PCI-DSS compliant infrastructure.
             </li>
             <li>
-              <strong>Payment Authorization:</strong> Orders are confirmed only upon successful payment authorization from Razorpay (or confirmed Cash on Delivery selection where enabled).
+              <strong>Payment Authorization:</strong> All orders on Sri Venkateswara India are prepaid online; orders are confirmed only upon successful payment authorization from Razorpay. Cash on Delivery is not supported.
             </li>
             <li>
               <strong>Failed / Debited Transactions:</strong> In the rare event an amount is debited from your bank/UPI account but the order is not confirmed due to a network timeout, Razorpay automatically reconciles and reverses the amount to your source account within 5–7 business days.

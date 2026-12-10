@@ -247,33 +247,46 @@ const VendorOrderDetail = () => {
               </div>
             </div>
 
-            {/* Quick Metrics Strip */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
-              <div className="p-4 rounded-2xl bg-slate-50/60 border border-slate-200/60 flex flex-col justify-between">
-                <span className="text-[11px] font-medium text-slate-600 mb-1">Payment Method</span>
-                <span className="text-sm font-bold text-slate-900 truncate">
-                  {order.paymentMethod || 'Online'}
-                </span>
-              </div>
-              <div className="p-4 rounded-2xl bg-slate-50/60 border border-slate-200/60 flex flex-col justify-between">
-                <span className="text-[11px] font-medium text-slate-600 mb-1">Total Items</span>
-                <span className="text-sm font-bold text-slate-900">
-                  {order.items?.length || 0} Products
-                </span>
-              </div>
-              <div className="p-4 rounded-2xl bg-slate-50/60 border border-slate-200/60 flex flex-col justify-between">
-                <span className="text-[11px] font-medium text-slate-600 mb-1">Grand Total</span>
-                <span className="text-sm font-bold text-slate-900">
-                  ₹{order.totalAmount?.toLocaleString('en-IN')}
-                </span>
-              </div>
-              <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200/70 flex flex-col justify-between">
-                <span className="text-[11px] font-semibold text-emerald-700 mb-1">Store Share</span>
-                <span className="text-sm font-bold text-emerald-800">
-                  ₹{(order.vendorSubtotal || order.totalAmount)?.toLocaleString('en-IN')}
-                </span>
-              </div>
-            </div>
+            {/* Quick Metrics Strip (With 10% Admin Commission / 90% Vendor Payout Split) */}
+            {(() => {
+              const grossVal = Number(order.vendorSubtotal || order.totalAmount || 0);
+              const adminComm = order.platformCommission ?? Math.round((grossVal * 10) / 100);
+              const vendorNet = order.vendorNetPayout ?? (grossVal - adminComm);
+              return (
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
+                  <div className="p-4 rounded-2xl bg-slate-50/60 border border-slate-200/60 flex flex-col justify-between">
+                    <span className="text-[11px] font-medium text-slate-600 mb-1">Payment Method</span>
+                    <span className="text-sm font-bold text-slate-900 truncate">
+                      {order.paymentMethod || 'Razorpay Online'}
+                    </span>
+                  </div>
+                  <div className="p-4 rounded-2xl bg-slate-50/60 border border-slate-200/60 flex flex-col justify-between">
+                    <span className="text-[11px] font-medium text-slate-600 mb-1">Total Items</span>
+                    <span className="text-sm font-bold text-slate-900">
+                      {order.items?.length || 0} Products
+                    </span>
+                  </div>
+                  <div className="p-4 rounded-2xl bg-slate-50/60 border border-slate-200/60 flex flex-col justify-between">
+                    <span className="text-[11px] font-medium text-slate-600 mb-1">Order Value (100%)</span>
+                    <span className="text-sm font-bold text-slate-900">
+                      ₹{grossVal.toLocaleString('en-IN')}
+                    </span>
+                  </div>
+                  <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-200/70 flex flex-col justify-between">
+                    <span className="text-[11px] font-semibold text-amber-800 mb-1">Admin Commission (10%)</span>
+                    <span className="text-sm font-bold text-amber-900">
+                      -₹{adminComm.toLocaleString('en-IN')}
+                    </span>
+                  </div>
+                  <div className="col-span-2 sm:col-span-1 p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200/70 flex flex-col justify-between">
+                    <span className="text-[11px] font-semibold text-emerald-700 mb-1">Your Net Payout (90%)</span>
+                    <span className="text-sm font-bold text-emerald-800">
+                      ₹{vendorNet.toLocaleString('en-IN')}
+                    </span>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
 
           {/* Main 2 Column Layout: Left items list / Right customer & shipping destination */}

@@ -55,6 +55,18 @@ const bannerSchema = new mongoose.Schema(
       enum: ['gold', 'blue', 'emerald', 'rose', 'dark', 'custom'],
       default: 'gold',
     },
+    vendor: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+      index: true,
+    },
+    store: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Store',
+      default: null,
+      index: true,
+    },
   },
   {
     timestamps: true,
@@ -62,6 +74,8 @@ const bannerSchema = new mongoose.Schema(
 );
 
 bannerSchema.index({ isActive: 1, order: 1 });
+bannerSchema.index({ vendor: 1, isActive: 1, order: 1 });
+bannerSchema.index({ store: 1, isActive: 1, order: 1 });
 
 module.exports = mongoose.model('Banner', bannerSchema);
 

@@ -110,8 +110,9 @@ const AdminVendorOrders = () => {
       setSettlingItemId(itemId);
       const res = await api.post(`/orders/${orderId}/items/${itemId}/settle-vendor`);
       if (res.data?.success) {
-        success(`✓ Settled ${earning} directly to ${vendorName}'s wallet!`);
+        success(`✓ Settled ₹${earning} (90% Payout) directly to ${vendorName}'s wallet! 10% retained as Admin commission.`);
         fetchOrders();
+        window.dispatchEvent(new CustomEvent('orders-updated'));
       }
     } catch (err) {
       error(err.response?.data?.message || 'Failed to settle order item');
@@ -588,10 +589,10 @@ const AdminVendorOrders = () => {
             </Link>
           </div>
 
-          <div className="flex items-center gap-2 px-2">
-            <span className="text-[11px] font-bold text-slate-500">Platform Commission:</span>
+          <div className="flex flex-wrap items-center gap-2 px-2">
+            <span className="text-[11px] font-bold text-slate-500">Order Revenue Split:</span>
             <span className="text-xs font-black px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
-              10% Retained by Admin
+              10% Admin Commission · 90% Vendor Payout
             </span>
           </div>
         </div>
@@ -608,7 +609,7 @@ const AdminVendorOrders = () => {
                   Independent Vendor Orders Hub
                 </h1>
                 <p className="text-xs text-slate-500">
-                  Manage third-party merchant orders, calculate 10% platform fee, and export accounting statements
+                  Manage third-party merchant orders — Admin earns 10% commission on order value and remaining 90% pays to the vendor
                 </p>
               </div>
             </div>
@@ -935,16 +936,16 @@ const AdminVendorOrders = () => {
                           <div className="bg-slate-50 rounded-2xl p-3 border border-slate-200/80 flex items-center gap-4 text-xs font-mono self-stretch sm:self-auto justify-around">
                             <div>
                               <span className="text-[10px] font-bold text-slate-400 block uppercase font-sans">
-                                10% Fee
+                                10% Admin
                               </span>
-                              <span className="font-bold text-emerald-600">+{comm.toLocaleString('en-IN')}</span>
+                              <span className="font-bold text-emerald-600">+₹{comm.toLocaleString('en-IN')}</span>
                             </div>
                             <div className="h-6 w-px bg-slate-200" />
                             <div>
                               <span className="text-[10px] font-bold text-slate-400 block uppercase font-sans">
-                                90% Payout
+                                90% Vendor
                               </span>
-                              <span className="font-bold text-[#0c2a5e]">{vendorPayable.toLocaleString('en-IN')}</span>
+                              <span className="font-bold text-[#0c2a5e]">₹{vendorPayable.toLocaleString('en-IN')}</span>
                             </div>
                             <div className="h-6 w-px bg-slate-200" />
                             <div>

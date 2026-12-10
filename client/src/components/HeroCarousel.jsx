@@ -82,16 +82,23 @@ const defaultBannerSlides = [
   },
 ];
 
-const HeroCarousel = () => {
+const HeroCarousel = ({ endpoint = '/banners', compact = false }) => {
   const [activeSlides, setActiveSlides] = useState([]);
   const [current, setCurrent] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
+  const [touchStartX, setTouchStartX] = useState(null);
 
-  // Fetch active custom banners strictly from database
+  // Fetch active custom banners strictly from database (platform home or specific vendor store)
   useEffect(() => {
+    if (!endpoint) {
+      setActiveSlides([]);
+      return;
+    }
+    let mounted = true;
     const fetchBanners = async () => {
       try {
-        const res = await api.get('/banners');
+        const res = await api.get(endpoint);
+        if (!mounted) return;
         if (res.data?.success && res.data.banners?.length > 0) {
           const mappedBanners = res.data.banners.map((b) => ({
             id: b._id,
@@ -110,12 +117,16 @@ const HeroCarousel = () => {
           setActiveSlides([]);
         }
       } catch (err) {
+        if (!mounted) return;
         console.warn('Could not load database banners:', err.message);
         setActiveSlides([]);
       }
     };
     fetchBanners();
-  }, []);
+    return () => {
+      mounted = false;
+    };
+  }, [endpoint]);
 
   // Auto-advance slides every 6 seconds unless hovered
   useEffect(() => {
@@ -137,10 +148,37 @@ const HeroCarousel = () => {
         className="w-full relative rounded-xl sm:rounded-3xl overflow-hidden border border-amber-200/90 shadow-sm group flex flex-col justify-between"
         onMouseEnter={() => setIsPaused(true)}
         onMouseLeave={() => setIsPaused(false)}
+        onTouchStart={(e) => {
+          setIsPaused(true);
+          setTouchStartX(e.touches?.[0]?.clientX ?? null);
+        }}
+        onTouchEnd={(e) => {
+          const endX = e.changedTouches?.[0]?.clientX ?? null;
+          if (touchStartX !== null && endX !== null && activeSlides.length > 1) {
+            const diff = touchStartX - endX;
+            if (Math.abs(diff) > 40) {
+              setCurrent((prev) =>
+                diff > 0
+                  ? (prev + 1) % activeSlides.length
+                  : prev === 0
+                  ? activeSlides.length - 1
+                  : prev - 1
+              );
+            }
+          }
+          setTouchStartX(null);
+          setIsPaused(false);
+        }}
       >
-        {/* If Custom S3 Banner Uploaded by Admin */}
+        {/* If Custom S3 Banner Uploaded by Admin / Vendor */}
         {slide?.isCustom ? (
-          <div className="relative w-full min-h-[165px] sm:min-h-[240px] md:min-h-[310px] lg:min-h-[360px] xl:min-h-[400px] flex items-center overflow-hidden bg-slate-950">
+          <div
+            className={`relative w-full flex items-center overflow-hidden bg-slate-950 ${
+              compact
+                ? 'min-h-[155px] sm:min-h-[215px] md:min-h-[260px] lg:min-h-[300px]'
+                : 'min-h-[165px] sm:min-h-[240px] md:min-h-[310px] lg:min-h-[360px] xl:min-h-[400px]'
+            }`}
+          >
             {/* S3 Background Banner Image */}
             <img
               src={slide.imageUrl}
@@ -182,11 +220,19 @@ const HeroCarousel = () => {
             )}
 
             {/* Clickable banner overlay */}
-            <Link
-              to={slide.ctaLink}
-              className="absolute inset-0 z-10"
-              aria-label={slide.title || 'View Promotion'}
-            />
+            {String(slide.ctaLink || '').startsWith('#') ? (
+              <a
+                href={slide.ctaLink}
+                className="absolute inset-0 z-10"
+                aria-label={slide.title || 'View Promotion'}
+              />
+            ) : (
+              <Link
+                to={slide.ctaLink}
+                className="absolute inset-0 z-10"
+                aria-label={slide.title || 'View Promotion'}
+              />
+            )}
           </div>
         ) : (
           /* Default Fallback Festive Banner */

@@ -977,7 +977,12 @@ const AdminProducts = () => {
                   </div>
 
                   <div className="space-y-1">
-                    <label className="text-xs font-bold text-slate-700 block">Image URL *</label>
+                    <div className="flex flex-wrap items-center justify-between gap-1">
+                      <label className="text-xs font-bold text-slate-700 block">Image URL *</label>
+                      <span className="text-[10px] font-bold text-blue-800 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full">
+                        Preferred: 800×1000 (3:4) or 1000×1000 (1:1) · Max 10MB
+                      </span>
+                    </div>
                     <div className="flex flex-col sm:flex-row gap-2">
                       <input
                         type="url"

@@ -798,6 +798,45 @@ exports.updateVendorStatus = async (req, res, next) => {
   }
 };
 
+// @desc    Get public business/contact settings for Footer, Contact, and About pages
+// @route   GET /api/admin/public-settings (and /api/contact/site-settings)
+// @access  Public
+exports.getPublicSiteSettings = async (req, res, next) => {
+  try {
+    const pickPublic = (s = {}) => ({
+      platformName: s.platformName || 'Sri Venkateswara India (SR Marketplace)',
+      locationName: s.locationName || 'Whitefield, Bengaluru, Karnataka',
+      address: s.address || 'RS Commercial Complex, Whitefield Main Road, Bengaluru, KA - 560066',
+      city: s.city || 'Bengaluru',
+      state: s.state || 'Karnataka',
+      pincode: s.pincode || '560066',
+      mapLink: s.mapLink || '',
+      primaryPhone: s.primaryPhone || '+91 98765 43210',
+      secondaryPhone: s.secondaryPhone || '',
+      whatsappNumber: s.whatsappNumber || s.primaryPhone || '+91 98765 43210',
+      supportEmail: s.supportEmail || 'support@srivenkateswaraindia.com',
+      secondaryEmail: s.secondaryEmail || '',
+      grievanceEmail: s.grievanceEmail || s.supportEmail || 'support@srivenkateswaraindia.com',
+      businessHours: s.businessHours || 'Mon - Sat, 9:00 AM - 9:00 PM IST',
+      aboutSummary:
+        s.aboutSummary ||
+        'Your premier multi-vendor marketplace connecting you directly with trusted local stores, verified brand outlets, and artisans across India.',
+    });
+
+    if (mongoose.connection.readyState !== 1) {
+      return res.status(200).json({ success: true, settings: pickPublic(mockSettings) });
+    }
+
+    let settings = await PlatformSetting.findOne().lean();
+    if (!settings) {
+      settings = await PlatformSetting.create({});
+    }
+    res.status(200).json({ success: true, settings: pickPublic(settings) });
+  } catch (err) {
+    next(err);
+  }
+};
+
 // @desc    Get platform settings
 // @route   GET /api/admin/settings
 // @access  Private (Admin)
@@ -835,7 +874,20 @@ exports.updatePlatformSettings = async (req, res, next) => {
       commissionRatePercent,
       minWithdrawalAmount,
       platformName,
+      locationName,
+      address,
+      city,
+      state,
+      pincode,
+      mapLink,
+      primaryPhone,
+      secondaryPhone,
+      whatsappNumber,
       supportEmail,
+      secondaryEmail,
+      grievanceEmail,
+      businessHours,
+      aboutSummary,
       customerReferralDiscountAmount,
       customerReferralMinSpend,
       customerReferralDiscountType,
@@ -844,6 +896,24 @@ exports.updatePlatformSettings = async (req, res, next) => {
       enrollmentFee,
       planDurationDays,
     } = req.body;
+
+    const stringFields = {
+      platformName,
+      locationName,
+      address,
+      city,
+      state,
+      pincode,
+      mapLink,
+      primaryPhone,
+      secondaryPhone,
+      whatsappNumber,
+      supportEmail,
+      secondaryEmail,
+      grievanceEmail,
+      businessHours,
+      aboutSummary,
+    };
 
     if (mongoose.connection.readyState !== 1) {
       if (referralBonusAmount !== undefined) mockSettings.referralBonusAmount = Number(referralBonusAmount);
@@ -856,8 +926,9 @@ exports.updatePlatformSettings = async (req, res, next) => {
       if (deodapProfitMarginPercent !== undefined) mockSettings.deodapProfitMarginPercent = Number(deodapProfitMarginPercent);
       if (enrollmentFee !== undefined) mockSettings.enrollmentFee = Number(enrollmentFee);
       if (planDurationDays !== undefined) mockSettings.planDurationDays = Number(planDurationDays);
-      if (platformName) mockSettings.platformName = platformName;
-      if (supportEmail) mockSettings.supportEmail = supportEmail;
+      Object.entries(stringFields).forEach(([k, v]) => {
+        if (v !== undefined) mockSettings[k] = String(v).trim();
+      });
 
       return res.status(200).json({
         success: true,
@@ -881,8 +952,9 @@ exports.updatePlatformSettings = async (req, res, next) => {
     if (deodapProfitMarginPercent !== undefined) settings.deodapProfitMarginPercent = Number(deodapProfitMarginPercent);
     if (enrollmentFee !== undefined) settings.enrollmentFee = Number(enrollmentFee);
     if (planDurationDays !== undefined) settings.planDurationDays = Number(planDurationDays);
-    if (platformName) settings.platformName = platformName;
-    if (supportEmail) settings.supportEmail = supportEmail;
+    Object.entries(stringFields).forEach(([k, v]) => {
+      if (v !== undefined) settings[k] = String(v).trim();
+    });
 
     await settings.save();
 
@@ -1447,6 +1519,98 @@ exports.deleteVendorStore = async (req, res, next) => {
         deletedStoreId: store._id,
       });
     }
+  } catch (err) {
+    next(err);
+  }
+};
+
+// @desc    Get live notification/pending badge counts for each Admin sidebar section
+// @route   GET /api/admin/sidebar-counts
+// @access  Private (Admin)
+exports.getSidebarCounts = async (req, res, next) => {
+  try {
+    if (mongoose.connection.readyState !== 1) {
+      const vendors = (mockStores || []).filter(
+        (s) =>
+          s.status === 'pending_admin_approval' ||
+          s.status === 'pending' ||
+          s.adminCatalogAccess?.status === 'requested'
+      ).length;
+      const dropshipOrders = (mockOrders || []).filter((o) =>
+        (o.items || []).some(
+          (i) =>
+            (i.isDropshipped || i.sourceType === 'admin_catalog' || i.fulfillmentType === 'admin_central') &&
+            (i.deliveryStatus || 'Processing') === 'Processing'
+        )
+      ).length;
+      const vendorOrders = (mockOrders || []).filter((o) =>
+        (o.items || []).some(
+          (i) =>
+            !i.isDropshipped &&
+            i.sourceType !== 'admin_catalog' &&
+            i.fulfillmentType !== 'admin_central' &&
+            !i.sourceAdminProduct &&
+            i.vendor &&
+            ((i.deliveryStatus || 'Processing') === 'Processing' || !i.vendorSettled)
+        )
+      ).length;
+      const payouts = (mockSettlements || []).filter((s) => s.status === 'requested').length;
+      const notifications = (mockNotifications || []).filter((n) => n.role === 'admin' && !n.isRead).length;
+      return res.status(200).json({
+        success: true,
+        counts: { vendors, dropshipOrders, vendorOrders, payouts, notifications },
+      });
+    }
+
+    const [vendorPendingCount, payoutsCount, unreadNotifsCount, activeOrders] = await Promise.all([
+      Store.countDocuments({
+        $or: [
+          { status: { $in: ['pending_admin_approval', 'pending'] } },
+          { 'adminCatalogAccess.status': 'requested' },
+        ],
+      }),
+      Settlement.countDocuments({ status: 'requested' }),
+      Notification.countDocuments({ role: 'admin', isRead: false }),
+      Order.find({
+        $or: [{ paymentStatus: 'paid' }, { paymentStatus: 'Completed' }, { paymentMethod: 'Wallet' }],
+      })
+        .select('items.isDropshipped items.sourceType items.fulfillmentType items.sourceAdminProduct items.vendor items.deliveryStatus items.vendorSettled')
+        .lean(),
+    ]);
+
+    let dropshipOrders = 0;
+    let vendorOrders = 0;
+    activeOrders.forEach((o) => {
+      const items = o.items || [];
+      const hasPendingDropship = items.some(
+        (i) =>
+          (i.isDropshipped || i.sourceType === 'admin_catalog' || i.fulfillmentType === 'admin_central' || !!i.sourceAdminProduct) &&
+          (i.deliveryStatus || 'Processing') === 'Processing'
+      );
+      if (hasPendingDropship) dropshipOrders += 1;
+
+      const hasPendingVendorOrder = items.some(
+        (i) =>
+          !i.isDropshipped &&
+          i.sourceType !== 'admin_catalog' &&
+          i.fulfillmentType !== 'admin_central' &&
+          !i.sourceAdminProduct &&
+          i.vendor &&
+          ((i.deliveryStatus || 'Processing') === 'Processing' || (i.deliveryStatus === 'Delivered' && !i.vendorSettled))
+      );
+      if (hasPendingVendorOrder) vendorOrders += 1;
+    });
+
+    res.status(200).json({
+      success: true,
+      counts: {
+        vendors: vendorPendingCount,
+        dropshipOrders,
+        vendorOrders,
+        payouts: payoutsCount,
+        notifications: unreadNotifsCount,
+      },
+    });
   } catch (err) {
     next(err);
   }

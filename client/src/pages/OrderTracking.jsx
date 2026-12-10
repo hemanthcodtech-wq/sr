@@ -442,7 +442,7 @@ const OrderTracking = () => {
                 </div>
                 <div>
                   <span className="text-[10px] text-slate-400 uppercase font-bold tracking-wider block">Payment</span>
-                  <strong className="text-slate-900 text-xs font-bold uppercase">{order.paymentMethod || 'COD'}</strong>
+                  <strong className="text-slate-900 text-xs font-bold uppercase">{order.paymentMethod || 'Razorpay Online'}</strong>
                 </div>
                 <div>
                   <span className="text-[10px] text-slate-400 uppercase font-bold tracking-wider block">Delivery</span>

@@ -153,6 +153,7 @@ const AdminSettlements = ({ initialSection = 'settlements' }) => {
         );
         setActiveSettlement(null);
         fetchSettlements();
+        window.dispatchEvent(new CustomEvent('settlements-updated'));
       }
     } catch (err) {
       error(err.response?.data?.message || 'Could not process settlement');

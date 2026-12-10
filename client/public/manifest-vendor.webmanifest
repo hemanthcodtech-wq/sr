@@ -1,0 +1,27 @@
+{
+  "id": "sr-seller-studio-vendor-app",
+  "name": "SV India Vendor",
+  "short_name": "SV Vendor",
+  "description": "Manage your vendor store, products, customer orders, 5-level referrals, banners, and bank payouts.",
+  "start_url": "/vendor/dashboard?source=pwa_vendor",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f8fafc",
+  "theme_color": "#0c2a5e",
+  "categories": ["business", "productivity"],
+  "icons": [
+    {
+      "src": "/icons/vendor-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/vendor-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

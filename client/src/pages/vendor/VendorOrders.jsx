@@ -111,8 +111,13 @@ const VendorOrders = () => {
     }
   };
 
-  // Live Quick Analytics computed across all vendor orders
+  // Live Quick Analytics computed across all vendor orders (10% Admin Commission / 90% Vendor Payout)
   const totalVolume = orders.reduce((sum, o) => sum + (o.vendorSubtotal || o.totalAmount || 0), 0);
+  const totalAdminCommission = orders.reduce(
+    (sum, o) => sum + (o.platformCommission ?? Math.round(((o.vendorSubtotal || o.totalAmount || 0) * 10) / 100)),
+    0
+  );
+  const totalVendorNetPayout = totalVolume - totalAdminCommission;
   const deliveredCount = orders.filter((o) =>
     o.items?.some((i) => i.deliveryStatus === 'Delivered')
   ).length;
@@ -296,14 +301,14 @@ const VendorOrders = () => {
               <Sparkles className="w-5 h-5" />
             </div>
             <div className="space-y-0.5">
-              <div className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
-                <span>Vendor Direct Doorstep Fulfillment</span>
+              <div className="font-extrabold text-sm text-slate-900 flex flex-wrap items-center gap-2">
+                <span>Vendor Order Payout Split: 90% Vendor · 10% Admin Commission</span>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                  Instant Wallet Settlement
+                  90% Net Payout to Wallet
                 </span>
               </div>
               <p className="text-xs text-slate-500 leading-relaxed max-w-2xl">
-                Click any order card to open full details, print tax invoices, and manage dispatch. When marking <strong>"Delivered"</strong>, your net profit is credited straight into your Vendor Wallet.
+                For every vendor order, <strong>10% platform commission</strong> goes to Admin (₹{totalAdminCommission.toLocaleString('en-IN')}) and the remaining <strong>90%</strong> (₹{totalVendorNetPayout.toLocaleString('en-IN')}) pays directly to your Vendor Wallet when marked <strong>"Delivered"</strong>.
               </p>
             </div>
           </div>
@@ -438,13 +443,25 @@ const VendorOrders = () => {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-3">
-                    <div className="text-right">
-                      <span className="text-[11px] text-slate-400 font-semibold block sm:inline mr-1">Your Store Share:</span>
-                      <strong className="text-base font-black text-slate-900">
-                        ₹{(order.vendorSubtotal || order.totalAmount)?.toLocaleString('en-IN')}
-                      </strong>
-                    </div>
+                  <div className="flex flex-wrap items-center gap-3">
+                    {(() => {
+                      const gross = Number(order.vendorSubtotal || order.totalAmount || 0);
+                      const adminFee = order.platformCommission ?? Math.round((gross * 10) / 100);
+                      const netShare = order.vendorNetPayout ?? (gross - adminFee);
+                      return (
+                        <div className="text-right">
+                          <div className="flex items-center justify-end gap-1.5">
+                            <span className="text-[11px] text-slate-500 font-semibold">90% Payout:</span>
+                            <strong className="text-base font-black text-emerald-700">
+                              ₹{netShare.toLocaleString('en-IN')}
+                            </strong>
+                          </div>
+                          <div className="text-[10px] text-slate-500 font-medium">
+                            Order ₹{gross.toLocaleString('en-IN')} · Admin 10% Fee: -₹{adminFee.toLocaleString('en-IN')}
+                          </div>
+                        </div>
+                      );
+                    })()}
 
                     {/* View Invoice button */}
                     <a

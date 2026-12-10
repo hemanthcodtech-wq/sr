@@ -1540,8 +1540,11 @@ const VendorProducts = () => {
                     <span className="text-xs font-bold text-slate-800">
                       {formData.images.length > 0 ? '+ Click to Upload More Photos' : 'Click to Upload Product Photos'}
                     </span>
+                    <span className="text-[10.5px] font-bold text-blue-800 bg-blue-50 border border-blue-200 px-2.5 py-0.5 rounded-full">
+                      Preferred: 800×1000 px (3:4) or 1000×1000 px (1:1 Square) · Max 10MB
+                    </span>
                     <span className="text-[10px] text-slate-500">
-                      Supports JPG, PNG, WEBP (up to 8 images per product, max 10MB each)
+                      Supports JPG, PNG, WEBP (up to 8 images per product)
                     </span>
                     <input
                       type="file"

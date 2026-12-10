@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { BrowserRouter as Router, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { CartProvider } from './context/CartContext';
@@ -10,10 +10,19 @@ import ScrollToTop from './components/ScrollToTop';
 import RouteSeo from './components/RouteSeo';
 import LoadingScreen from './components/LoadingScreen';
 import AppRoutes from './routes/AppRoutes';
+import { initPwaSupport, getPwaRoleFromPath, setActivePwaRole } from './utils/pwaManager';
 
 const AppLayout = () => {
   const location = useLocation();
   const { loading } = useAuth();
+
+  useEffect(() => {
+    initPwaSupport();
+  }, []);
+
+  useEffect(() => {
+    setActivePwaRole(getPwaRoleFromPath(location.pathname));
+  }, [location.pathname]);
 
   // If the app is initializing or refreshing, show the animated loading screen
   if (loading) {

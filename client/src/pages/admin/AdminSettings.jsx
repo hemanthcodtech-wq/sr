@@ -1,38 +1,42 @@
 import React, { useState, useEffect } from 'react';
 import {
-  Settings,
-  Gift,
-  DollarSign,
-  ShieldCheck,
-  ArrowLeft,
+  MapPin,
+  Phone,
+  Mail,
+  Lock,
   Save,
-  Sparkles,
-  Ticket,
-  TrendingUp,
-  CreditCard,
-  Building,
+  Building2,
+  Clock,
+  Eye,
+  EyeOff,
+  CheckCircle2,
+  Globe,
+  MessageCircle,
+  ShieldCheck,
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
 import AdminLayout from '../../components/admin/AdminLayout';
 import api from '../../services/api';
 import { useToast } from '../../context/ToastContext';
+import { DEFAULT_SITE_SETTINGS } from '../../hooks/useSiteSettings';
 
 const AdminSettings = () => {
   const { success, error } = useToast();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
-  const [settings, setSettings] = useState({
-    referralBonusAmount: 500,
-    commissionRatePercent: 10,
-    minWithdrawalAmount: 500,
-    platformName: 'SR Multi-Vendor Marketplace',
-    supportEmail: 'support@srmarketplace.online',
-    customerReferralDiscountAmount: 100,
-    customerReferralMinSpend: 499,
-    deodapAffiliateCommissionPercent: 10,
-    enrollmentFee: 999,
-    planDurationDays: 365,
+  const [siteForm, setSiteForm] = useState(DEFAULT_SITE_SETTINGS);
+
+  // Admin password change state
+  const [passwordForm, setPasswordForm] = useState({
+    currentPassword: '',
+    newPassword: '',
+    confirmPassword: '',
+  });
+  const [savingPassword, setSavingPassword] = useState(false);
+  const [showPasswords, setShowPasswords] = useState({
+    current: false,
+    next: false,
+    confirm: false,
   });
 
   useEffect(() => {
@@ -41,24 +45,50 @@ const AdminSettings = () => {
 
   const fetchSettings = async () => {
     try {
+      setLoading(true);
       const res = await api.get('/admin/settings');
-      if (res.data.success && res.data.settings) {
-        setSettings(res.data.settings);
+      if (res.data?.success && res.data.settings) {
+        setSiteForm({
+          ...DEFAULT_SITE_SETTINGS,
+          ...res.data.settings,
+        });
       }
     } catch (err) {
       console.error('Error fetching settings:', err);
+      error('Could not load platform settings');
     } finally {
       setLoading(false);
     }
   };
 
-  const handleSubmit = async (e) => {
+  const handleSaveSiteSettings = async (e) => {
     e.preventDefault();
     setSaving(true);
     try {
-      const res = await api.put('/admin/settings', settings);
-      if (res.data.success) {
-        success('Platform configuration saved successfully!');
+      const payload = {
+        platformName: siteForm.platformName,
+        locationName: siteForm.locationName,
+        address: siteForm.address,
+        city: siteForm.city,
+        state: siteForm.state,
+        pincode: siteForm.pincode,
+        mapLink: siteForm.mapLink,
+        primaryPhone: siteForm.primaryPhone,
+        secondaryPhone: siteForm.secondaryPhone,
+        whatsappNumber: siteForm.whatsappNumber,
+        supportEmail: siteForm.supportEmail,
+        secondaryEmail: siteForm.secondaryEmail,
+        grievanceEmail: siteForm.grievanceEmail,
+        businessHours: siteForm.businessHours,
+        aboutSummary: siteForm.aboutSummary,
+      };
+
+      const res = await api.put('/admin/settings', payload);
+      if (res.data?.success) {
+        const updated = { ...DEFAULT_SITE_SETTINGS, ...(res.data.settings || payload) };
+        setSiteForm(updated);
+        window.dispatchEvent(new CustomEvent('site-settings-updated', { detail: updated }));
+        success('Location, address, contact numbers & emails saved and synced to Footer, Contact & About pages!');
       }
     } catch (err) {
       error(err.response?.data?.message || 'Failed to save settings');
@@ -67,228 +97,420 @@ const AdminSettings = () => {
     }
   };
 
+  const handlePasswordChange = async (e) => {
+    e.preventDefault();
+    if (!passwordForm.currentPassword || !passwordForm.newPassword) {
+      error('Please enter your current and new password');
+      return;
+    }
+    if (passwordForm.newPassword.length < 6) {
+      error('New password must be at least 6 characters');
+      return;
+    }
+    if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+      error('New password and confirmation do not match');
+      return;
+    }
+
+    setSavingPassword(true);
+    try {
+      const res = await api.put('/auth/change-password', {
+        currentPassword: passwordForm.currentPassword,
+        newPassword: passwordForm.newPassword,
+      });
+      if (res.data?.success) {
+        success('Admin password updated successfully!');
+        setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+      }
+    } catch (err) {
+      error(err.response?.data?.message || 'Failed to update password');
+    } finally {
+      setSavingPassword(false);
+    }
+  };
+
   return (
-    <AdminLayout title="Platform Settings" subtitle="Administer fixed vendor referral rewards, sales commissions, and operational parameters">
-      <div className="space-y-6 select-none font-sans max-w-4xl">
-        <div className="pb-4 border-b border-slate-200">
-          <h2 className="text-xl font-bold text-slate-900 tracking-tight">Platform Configuration &amp; Policies</h2>
-          <p className="text-xs text-slate-500">
-            Administer fixed vendor referral rewards, platform sales commissions, and marketplace thresholds.
-          </p>
-        </div>
-
-      <form onSubmit={handleSubmit} className="bright-card p-6 sm:p-10 rounded-3xl space-y-6">
-        {/* Referral Reward Rule */}
-        <div className="p-5 bg-blue-50/70 border border-blue-200 rounded-2xl space-y-3">
-          <div className="flex items-center gap-2">
-            <Gift className="w-5 h-5 text-blue-600" />
-            <h2 className="font-bold text-sm text-blue-950">Fixed Vendor Referral Reward (₹)</h2>
-          </div>
-          <p className="text-xs text-slate-600 leading-relaxed">
-            Whenever an existing vendor invites another merchant, and the invited merchant completes their store registration with an active plan, this exact fixed amount is credited to the referring vendor's wallet balance.
-          </p>
-          <div className="flex items-center gap-3">
-            <div className="relative max-w-xs w-full">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-400">₹</span>
-              <input
-                type="number"
-                min={0}
-                required
-                value={settings.referralBonusAmount}
-                onChange={(e) => setSettings({ ...settings, referralBonusAmount: e.target.value })}
-                className="w-full pl-8 pr-3 py-2 text-sm font-black bg-white border border-blue-300 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
+    <AdminLayout
+      title="Business Profile & Security Settings"
+      subtitle="Update official location, address, support numbers, contact emails, and admin password. Changes auto-sync to Footer, Contact & About pages."
+    >
+      <div className="space-y-6 select-none font-sans max-w-5xl pb-10">
+        {/* Live Sync Info Banner */}
+        <div className="p-4 sm:p-5 rounded-3xl bg-gradient-to-r from-emerald-50 via-teal-50/70 to-white border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start sm:items-center gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+              <Globe className="w-5 h-5" />
             </div>
-            <span className="text-xs font-bold text-blue-700">INR per registered store</span>
-          </div>
-        </div>
-
-        {/* Platform Order Commission */}
-        <div className="p-5 bg-emerald-50/70 border border-emerald-200 rounded-2xl space-y-3">
-          <div className="flex items-center gap-2">
-            <DollarSign className="w-5 h-5 text-emerald-600" />
-            <h2 className="font-bold text-sm text-emerald-950">Platform Order Commission Rate (%)</h2>
-          </div>
-          <p className="text-xs text-slate-600 leading-relaxed">
-            The percentage deducted by the platform when an order item is delivered. The remaining amount is credited into the vendor's wallet for settlement payout.
-          </p>
-          <div className="flex items-center gap-3">
-            <div className="relative max-w-xs w-full">
-              <input
-                type="number"
-                min={0}
-                max={100}
-                required
-                value={settings.commissionRatePercent}
-                onChange={(e) => setSettings({ ...settings, commissionRatePercent: e.target.value })}
-                className="w-full pr-8 pl-3 py-2 text-sm font-black bg-white border border-emerald-300 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-              />
-              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-400">%</span>
+            <div>
+              <h2 className="text-sm font-black text-slate-900 flex items-center gap-2 flex-wrap">
+                <span>Live Public Website Sync</span>
+                <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
+                  Auto-Updated
+                </span>
+              </h2>
+              <p className="text-xs text-slate-600 mt-0.5">
+                Any changes saved below automatically update your <strong>Footer</strong>, <strong>Contact Us</strong>, and <strong>About Us</strong> pages in real time.
+              </p>
             </div>
-            <span className="text-xs font-bold text-emerald-700">Platform fee on fulfilled item total</span>
           </div>
         </div>
 
-        {/* Store Registration Enrollment Fee (Fixed by Admin) */}
-        <div className="p-5 bg-amber-50/70 border border-amber-200 rounded-2xl space-y-3">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="w-5 h-5 text-amber-600" />
-            <h2 className="font-bold text-sm text-amber-950">Fixed Store Enrollment Fee &amp; Plan Validity (₹)</h2>
+        {/* Form 1: Location, Address, Phone & Emails */}
+        <form onSubmit={handleSaveSiteSettings} className="space-y-6">
+          {/* Card 1: Location & Registered Address */}
+          <div className="bg-white rounded-3xl p-5 sm:p-7 border border-slate-200 shadow-2xs space-y-5">
+            <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100">
+              <div className="w-9 h-9 rounded-xl bg-blue-50 text-[#0c2a5e] flex items-center justify-center shrink-0">
+                <MapPin className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-black text-slate-900">1. Business Location &amp; Office Address</h3>
+                <p className="text-xs text-slate-500">Displayed in Website Footer, Contact Page, and About Store Details</p>
+              </div>
+            </div>
+
+            {loading ? (
+              <div className="h-44 bg-slate-100 rounded-2xl animate-pulse" />
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700 flex items-center gap-1.5">
+                    <Building2 className="w-3.5 h-3.5 text-slate-400" />
+                    <span>Platform / Business Name *</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={siteForm.platformName}
+                    onChange={(e) => setSiteForm({ ...siteForm, platformName: e.target.value })}
+                    placeholder="Sri Venkateswara India (SR Marketplace)"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 font-semibold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700 flex items-center gap-1.5">
+                    <MapPin className="w-3.5 h-3.5 text-slate-400" />
+                    <span>Short Location Name *</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={siteForm.locationName}
+                    onChange={(e) => setSiteForm({ ...siteForm, locationName: e.target.value })}
+                    placeholder="e.g. Whitefield, Bengaluru, Karnataka"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 font-semibold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                  />
+                </div>
+
+                <div className="space-y-1 sm:col-span-2">
+                  <label className="font-bold text-slate-700">Full Registered Street Address *</label>
+                  <textarea
+                    rows={2}
+                    required
+                    value={siteForm.address}
+                    onChange={(e) => setSiteForm({ ...siteForm, address: e.target.value })}
+                    placeholder="RS Commercial Complex, Whitefield Main Road, Bengaluru, KA - 560066"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 font-semibold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 resize-none"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:col-span-2">
+                  <div className="space-y-1">
+                    <label className="font-bold text-slate-700">City</label>
+                    <input
+                      type="text"
+                      value={siteForm.city}
+                      onChange={(e) => setSiteForm({ ...siteForm, city: e.target.value })}
+                      placeholder="Bengaluru"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 font-semibold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="font-bold text-slate-700">State</label>
+                    <input
+                      type="text"
+                      value={siteForm.state}
+                      onChange={(e) => setSiteForm({ ...siteForm, state: e.target.value })}
+                      placeholder="Karnataka"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 font-semibold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="font-bold text-slate-700">Pin Code</label>
+                    <input
+                      type="text"
+                      value={siteForm.pincode}
+                      onChange={(e) => setSiteForm({ ...siteForm, pincode: e.target.value })}
+                      placeholder="560066"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 font-semibold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 font-mono"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700 flex items-center gap-1.5">
+                    <Clock className="w-3.5 h-3.5 text-slate-400" />
+                    <span>Operating / Support Hours</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={siteForm.businessHours}
+                    onChange={(e) => setSiteForm({ ...siteForm, businessHours: e.target.value })}
+                    placeholder="Mon - Sat, 9:00 AM - 9:00 PM IST"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 font-semibold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">Google Maps Location URL (Optional)</label>
+                  <input
+                    type="url"
+                    value={siteForm.mapLink}
+                    onChange={(e) => setSiteForm({ ...siteForm, mapLink: e.target.value })}
+                    placeholder="https://maps.google.com/?q=..."
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 font-semibold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                  />
+                </div>
+
+                <div className="space-y-1 sm:col-span-2">
+                  <label className="font-bold text-slate-700">About &amp; Footer Marketplace Summary</label>
+                  <textarea
+                    rows={2}
+                    value={siteForm.aboutSummary}
+                    onChange={(e) => setSiteForm({ ...siteForm, aboutSummary: e.target.value })}
+                    placeholder="Short description displayed in Footer and About Us page"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 font-semibold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 resize-none"
+                  />
+                </div>
+              </div>
+            )}
           </div>
-          <p className="text-xs text-slate-600 leading-relaxed">
-            The mandatory enrollment fee payable by an approved merchant to activate their store storefront and gain full vendor dashboard access for the specified time period.
-          </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+
+          {/* Card 2: Support Phone Numbers & Contact Emails */}
+          <div className="bg-white rounded-3xl p-5 sm:p-7 border border-slate-200 shadow-2xs space-y-5">
+            <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100">
+              <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+                <Phone className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-black text-slate-900">2. Official Phone Numbers &amp; Support Emails</h3>
+                <p className="text-xs text-slate-500">Customer care phone, WhatsApp helpline, and official email addresses</p>
+              </div>
+            </div>
+
+            {loading ? (
+              <div className="h-36 bg-slate-100 rounded-2xl animate-pulse" />
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700 flex items-center gap-1.5">
+                    <Phone className="w-3.5 h-3.5 text-blue-600" />
+                    <span>Primary Support Phone *</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={siteForm.primaryPhone}
+                    onChange={(e) => setSiteForm({ ...siteForm, primaryPhone: e.target.value })}
+                    placeholder="+91 98765 43210"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 font-semibold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 font-mono"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700 flex items-center gap-1.5">
+                    <MessageCircle className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>WhatsApp Support Number *</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={siteForm.whatsappNumber}
+                    onChange={(e) => setSiteForm({ ...siteForm, whatsappNumber: e.target.value })}
+                    placeholder="+91 98765 43210"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 font-semibold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 font-mono"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">Alternate Phone (Optional)</label>
+                  <input
+                    type="text"
+                    value={siteForm.secondaryPhone}
+                    onChange={(e) => setSiteForm({ ...siteForm, secondaryPhone: e.target.value })}
+                    placeholder="+91 ..."
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 font-semibold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 font-mono"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700 flex items-center gap-1.5">
+                    <Mail className="w-3.5 h-3.5 text-purple-600" />
+                    <span>Primary Support Email *</span>
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    value={siteForm.supportEmail}
+                    onChange={(e) => setSiteForm({ ...siteForm, supportEmail: e.target.value })}
+                    placeholder="support@srivenkateswaraindia.com"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 font-semibold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">Grievance / Escalation Email *</label>
+                  <input
+                    type="email"
+                    required
+                    value={siteForm.grievanceEmail}
+                    onChange={(e) => setSiteForm({ ...siteForm, grievanceEmail: e.target.value })}
+                    placeholder="grievance@srivenkateswaraindia.com"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 font-semibold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="font-bold text-slate-700">Secondary / Partner Email (Optional)</label>
+                  <input
+                    type="email"
+                    value={siteForm.secondaryEmail}
+                    onChange={(e) => setSiteForm({ ...siteForm, secondaryEmail: e.target.value })}
+                    placeholder="partners@srivenkateswaraindia.com"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 font-semibold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="text-[11px] text-slate-500 flex items-center gap-1.5">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>Updates Footer, Contact Page &amp; About Us immediately after saving</span>
+              </div>
+              <button
+                type="submit"
+                disabled={saving || loading}
+                className="w-full sm:w-auto py-3 px-7 rounded-2xl bg-[#0c2a5e] hover:bg-[#153e85] text-white font-black text-xs shadow-md transition cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50"
+              >
+                <Save className="w-4 h-4" />
+                <span>{saving ? 'Saving & Syncing...' : 'Save Location & Contact Settings'}</span>
+              </button>
+            </div>
+          </div>
+        </form>
+
+        {/* Form 2: Admin Account Password Change */}
+        <form
+          onSubmit={handlePasswordChange}
+          className="bg-white rounded-3xl p-5 sm:p-7 border border-slate-200 shadow-2xs space-y-5"
+        >
+          <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100">
+            <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+              <Lock className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-base font-black text-slate-900">3. Admin Account Security &amp; Password</h3>
+              <p className="text-xs text-slate-500">Change your administrator login password securely</p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
             <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-700">Enrollment Fee (₹) *</label>
+              <label className="font-bold text-slate-700">Current Password *</label>
               <div className="relative">
-                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-400">₹</span>
                 <input
-                  type="number"
-                  min={0}
+                  type={showPasswords.current ? 'text' : 'password'}
                   required
-                  value={settings.enrollmentFee || 999}
-                  onChange={(e) => setSettings({ ...settings, enrollmentFee: Number(e.target.value) })}
-                  className="w-full pl-8 pr-3 py-2 text-sm font-black bg-white border border-amber-300 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  value={passwordForm.currentPassword}
+                  onChange={(e) =>
+                    setPasswordForm({ ...passwordForm, currentPassword: e.target.value })
+                  }
+                  placeholder="Enter current password"
+                  className="w-full pl-3.5 pr-9 py-2.5 rounded-xl bg-slate-50 border border-slate-200 font-semibold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/40"
                 />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setShowPasswords((p) => ({ ...p, current: !p.current }))
+                  }
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                  aria-label="Toggle current password"
+                >
+                  {showPasswords.current ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
               </div>
             </div>
 
             <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-700">Plan Time Period (Days) *</label>
-              <input
-                type="number"
-                min={1}
-                required
-                value={settings.planDurationDays || 365}
-                onChange={(e) => setSettings({ ...settings, planDurationDays: Number(e.target.value) })}
-                className="w-full px-3 py-2 text-sm font-black bg-white border border-amber-300 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* Customer-to-Customer Referral Discount Vouchers */}
-        <div className="p-5 bg-purple-50/70 border border-purple-200 rounded-2xl space-y-3">
-          <div className="flex items-center gap-2">
-            <Ticket className="w-5 h-5 text-purple-600" />
-            <h2 className="font-bold text-sm text-purple-950">Customer Referral Discount Vouchers (₹)</h2>
-          </div>
-          <p className="text-xs text-slate-600 leading-relaxed">
-            When a registered customer refers friends with their referral invite link/code, they receive an automatic discount coupon voucher stored in the database. Configure the voucher discount and minimum cart spend below.
-          </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-700">Referral Discount Voucher (₹) *</label>
+              <label className="font-bold text-slate-700">New Password (Min 6 chars) *</label>
               <div className="relative">
-                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-400">₹</span>
                 <input
-                  type="number"
-                  min={10}
+                  type={showPasswords.next ? 'text' : 'password'}
                   required
-                  value={settings.customerReferralDiscountAmount || 100}
-                  onChange={(e) => setSettings({ ...settings, customerReferralDiscountAmount: Number(e.target.value) })}
-                  className="w-full pl-8 pr-3 py-2 text-sm font-black bg-white border border-purple-300 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                  minLength={6}
+                  value={passwordForm.newPassword}
+                  onChange={(e) =>
+                    setPasswordForm({ ...passwordForm, newPassword: e.target.value })
+                  }
+                  placeholder="Enter new password"
+                  className="w-full pl-3.5 pr-9 py-2.5 rounded-xl bg-slate-50 border border-slate-200 font-semibold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/40"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPasswords((p) => ({ ...p, next: !p.next }))}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                  aria-label="Toggle new password"
+                >
+                  {showPasswords.next ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
               </div>
             </div>
 
             <div className="space-y-1">
-              <label className="text-xs font-bold text-slate-700">Min Cart Value to Redeem Voucher (₹) *</label>
+              <label className="font-bold text-slate-700">Confirm New Password *</label>
               <div className="relative">
-                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-400">₹</span>
                 <input
-                  type="number"
-                  min={50}
+                  type={showPasswords.confirm ? 'text' : 'password'}
                   required
-                  value={settings.customerReferralMinSpend || 499}
-                  onChange={(e) => setSettings({ ...settings, customerReferralMinSpend: Number(e.target.value) })}
-                  className="w-full pl-8 pr-3 py-2 text-sm font-black bg-white border border-purple-300 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                  minLength={6}
+                  value={passwordForm.confirmPassword}
+                  onChange={(e) =>
+                    setPasswordForm({ ...passwordForm, confirmPassword: e.target.value })
+                  }
+                  placeholder="Re-enter new password"
+                  className="w-full pl-3.5 pr-9 py-2.5 rounded-xl bg-slate-50 border border-slate-200 font-semibold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/40"
                 />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setShowPasswords((p) => ({ ...p, confirm: !p.confirm }))
+                  }
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                  aria-label="Toggle confirm password"
+                >
+                  {showPasswords.confirm ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
               </div>
             </div>
           </div>
-        </div>
 
-        {/* Vendor DeoDap Affiliate Promotion Commission */}
-        <div className="p-5 bg-teal-50/70 border border-teal-200 rounded-2xl space-y-3">
-          <div className="flex items-center gap-2">
-            <TrendingUp className="w-5 h-5 text-teal-600" />
-            <h2 className="font-bold text-sm text-teal-950">Vendor DeoDap Affiliate Commission (%)</h2>
-          </div>
-          <p className="text-xs text-slate-600 leading-relaxed">
-            Merchants can promote platform DeoDap dropship products with their unique affiliate link. When customers order through that link, the promoter vendor receives this commission rate credited to their wallet upon order delivery.
-          </p>
-          <div className="flex items-center gap-3">
-            <div className="relative max-w-xs w-full">
-              <input
-                type="number"
-                min={0}
-                max={100}
-                required
-                value={settings.deodapAffiliateCommissionPercent || 10}
-                onChange={(e) => setSettings({ ...settings, deodapAffiliateCommissionPercent: Number(e.target.value) })}
-                className="w-full pr-8 pl-3 py-2 text-sm font-black bg-white border border-teal-300 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500"
-              />
-              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-400">%</span>
+          <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="text-[11px] text-slate-500 flex items-center gap-1.5">
+              <ShieldCheck className="w-4 h-4 text-amber-600 shrink-0" />
+              <span>Uses encrypted password hashing for admin portal access</span>
             </div>
-            <span className="text-xs font-bold text-teal-700">Promoter vendor commission on DeoDap sales</span>
+            <button
+              type="submit"
+              disabled={savingPassword}
+              className="w-full sm:w-auto py-3 px-7 rounded-2xl bg-slate-900 hover:bg-black text-white font-black text-xs shadow-md transition cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50"
+            >
+              <Lock className="w-4 h-4 text-amber-400" />
+              <span>{savingPassword ? 'Updating Password...' : 'Update Admin Password'}</span>
+            </button>
           </div>
-        </div>
-
-        {/* Centralized Razorpay Gateway Escrow Model */}
-        <div className="p-5 bg-gradient-to-br from-slate-900 to-slate-800 text-white rounded-2xl space-y-3 shadow-md border border-slate-700">
-          <div className="flex items-center gap-2 text-amber-400">
-            <CreditCard className="w-5 h-5" />
-            <h2 className="font-bold text-sm">Centralized Admin Razorpay Gateway &amp; Settlements</h2>
-          </div>
-          <p className="text-xs text-slate-300 leading-relaxed">
-            All customer checkout payments and merchant store plan subscription fees are deposited directly into your central Admin Razorpay account. Vendor wallet balances (from store product sales, DeoDap promotions, and vendor referrals) are tracked in real-time, and you disburse payouts directly to their bank accounts via the Settlements queue.
-          </p>
-          <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-slate-300">
-            <span className="px-2.5 py-1 rounded-lg bg-slate-800 text-emerald-400 border border-slate-700">✓ 100% Admin Escrow</span>
-            <span className="px-2.5 py-1 rounded-lg bg-slate-800 text-amber-400 border border-slate-700">✓ Manual / Bank NEFT Settlement Payouts</span>
-            <span className="px-2.5 py-1 rounded-lg bg-slate-800 text-sky-400 border border-slate-700">✓ Real-time Dual Ledger Logging</span>
-          </div>
-        </div>
-
-        {/* Minimum Settlement Amount */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-          <div className="space-y-1">
-            <label className="text-xs font-bold text-slate-700">Minimum Withdrawal Payout (₹)</label>
-            <input
-              type="number"
-              min={100}
-              required
-              value={settings.minWithdrawalAmount}
-              onChange={(e) => setSettings({ ...settings, minWithdrawalAmount: e.target.value })}
-              className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl"
-            />
-          </div>
-
-          <div className="space-y-1">
-            <label className="text-xs font-bold text-slate-700">Support Contact Email</label>
-            <input
-              type="email"
-              required
-              value={settings.supportEmail}
-              onChange={(e) => setSettings({ ...settings, supportEmail: e.target.value })}
-              className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl"
-            />
-          </div>
-        </div>
-
-        <div className="pt-4 border-t border-slate-100 flex justify-end">
-          <button
-            type="submit"
-            disabled={saving}
-            className="py-3 px-8 rounded-xl bg-[#4338ca] hover:bg-[#3730a3] text-white font-bold text-sm shadow-md transition cursor-pointer flex items-center gap-2 disabled:bg-slate-300"
-          >
-            <Save className="w-4 h-4" />
-            <span>{saving ? 'Saving...' : 'Save Configuration Changes'}</span>
-          </button>
-        </div>
-      </form>
+        </form>
       </div>
     </AdminLayout>
   );

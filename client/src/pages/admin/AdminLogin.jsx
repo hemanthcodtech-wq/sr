@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
+import AppInstallButton from '../../components/AppInstallButton';
 
 const AdminLogin = () => {
   const [email, setEmail] = useState('');
@@ -236,6 +237,9 @@ const AdminLogin = () => {
                 )}
               </button>
             </form>
+
+            {/* Download Admin Console App CTA */}
+            <AppInstallButton role="admin" variant="card" />
           </div>
         </div>
       </div>

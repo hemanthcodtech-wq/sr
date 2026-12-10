@@ -49,6 +49,26 @@ const dispatchOrderNotifications = async (order) => {
       });
     }
 
+    // Notify Admin of regular Vendor Store orders (10% Admin Commission / 90% Vendor Payout)
+    const hasRegularVendorItems = order.items.some(
+      (i) =>
+        i.vendor &&
+        !i.isDropshipped &&
+        i.sourceType !== 'admin_catalog' &&
+        i.fulfillmentType !== 'admin_central' &&
+        !i.sourceAdminProduct
+    );
+    if (hasRegularVendorItems) {
+      await createNotification({
+        role: 'admin',
+        type: 'vendor_order',
+        title: `🛍️ New Vendor Store Order #${order.invoiceNumber}`,
+        message: `Customer ${order.shippingAddress?.fullName || 'buyer'} placed a vendor store order (₹${Number(order.totalAmount || 0).toLocaleString('en-IN')}). 10% Admin commission applies.`,
+        link: '/admin/vendor-orders',
+        metadata: { orderId: order._id },
+      });
+    }
+
     // Notify vendors of their store items
     const notifiedVendors = new Set();
     for (const item of order.items) {
@@ -664,12 +684,19 @@ exports.recoverRazorpayOrder = async (req, res, next) => {
   }
 };
 
-// @desc    Place order via Cash on Delivery or Amezon Wallet
+// @desc    Place order via SR Wallet (Cash on Delivery disabled)
 // @route   POST /api/orders/cod-or-wallet-checkout
 // @access  Private (Customer)
 exports.createCodOrWalletOrder = async (req, res, next) => {
   try {
-    const { items, shippingAddress, totalAmount, couponCode, paymentMethod = 'Cash on Delivery' } = req.body;
+    const { items, shippingAddress, totalAmount, couponCode, paymentMethod = 'Wallet' } = req.body;
+
+    if (paymentMethod !== 'Wallet') {
+      return res.status(400).json({
+        success: false,
+        message: 'Cash on Delivery is not available. Please complete your order via Online Payment (Razorpay) or SR Wallet.',
+      });
+    }
 
     if (!items || items.length === 0) {
       return res.status(400).json({ success: false, message: 'Your cart is empty' });
@@ -679,7 +706,7 @@ exports.createCodOrWalletOrder = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'Please provide complete shipping address' });
     }
 
-    const codFee = paymentMethod === 'Cash on Delivery' ? 25 : 0;
+    const codFee = 0;
     const trackingNum = `AWB${Math.floor(100000000 + Math.random() * 900000000)}`;
     const invoiceNumber = `INV-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;
     const estDelivery = new Date(Date.now() + 3 * 86400000);
@@ -967,6 +994,8 @@ exports.getVendorOrders = async (req, res, next) => {
     if (mongoose.connection.readyState !== 1) {
       const vendorOrders = mockOrders.map((order) => {
         const myTotal = order.items.reduce((acc, item) => acc + item.price * item.quantity, 0);
+        const platformCommission = Math.round((myTotal * 10) / 100);
+        const vendorNetPayout = myTotal - platformCommission;
         return {
           _id: order._id,
           invoiceNumber: order.invoiceNumber,
@@ -979,6 +1008,9 @@ exports.getVendorOrders = async (req, res, next) => {
           razorpayPaymentId: order.razorpayPaymentId || '',
           items: order.items,
           vendorSubtotal: myTotal,
+          platformCommissionPercent: 10,
+          platformCommission,
+          vendorNetPayout,
         };
       });
 
@@ -999,6 +1031,8 @@ exports.getVendorOrders = async (req, res, next) => {
         (item) => item.vendor.toString() === req.user._id.toString()
       );
       const myTotal = myItems.reduce((acc, item) => acc + item.price * item.quantity, 0);
+      const platformCommission = Math.round((myTotal * 10) / 100);
+      const vendorNetPayout = myTotal - platformCommission;
 
       return {
         _id: order._id,
@@ -1012,6 +1046,9 @@ exports.getVendorOrders = async (req, res, next) => {
         razorpayPaymentId: order.razorpayPaymentId || '',
         items: myItems,
         vendorSubtotal: myTotal,
+        platformCommissionPercent: 10,
+        platformCommission,
+        vendorNetPayout,
       };
     });
 
@@ -1137,12 +1174,10 @@ exports.updateVendorDeliveryStatus = async (req, res, next) => {
           console.warn('[Affiliate Settlement Note]', affErr.message);
         }
       } else if (!item.isDropshipped) {
-        // Case B: Regular Vendor Store item - settle vendor payout after platform commission
-        let setting = await PlatformSetting.findOne();
-        const commissionPercent = setting ? setting.commissionRatePercent : 10;
-
-        const itemTotal = item.price * item.quantity;
-        const commissionAmount = (itemTotal * commissionPercent) / 100;
+        // Case B: Regular Vendor Store item - 10% Admin commission, remaining 90% to vendor wallet
+        const commissionPercent = 10;
+        const itemTotal = (item.price || 0) * (item.quantity || 1);
+        const commissionAmount = Math.round((itemTotal * commissionPercent) / 100);
         const vendorEarning = itemTotal - commissionAmount;
 
         const vendorUser = await User.findById(item.vendor);
@@ -1154,11 +1189,29 @@ exports.updateVendorDeliveryStatus = async (req, res, next) => {
             vendor: vendorUser._id,
             type: 'order_earning',
             amount: vendorEarning,
-            description: `Earnings for delivering "${item.title}" (Order #${order.invoiceNumber}) after ${commissionPercent}% platform commission`,
+            description: `90% Vendor Payout (₹${vendorEarning}) for delivering "${item.title}" (Order #${order.invoiceNumber}) after 10% Admin commission (₹${commissionAmount})`,
             referenceId: order._id.toString(),
             status: 'completed',
             balanceAfter: vendorUser.walletBalance,
           });
+        }
+
+        if (commissionAmount > 0) {
+          const adminUser = await User.findOne({ role: 'admin' });
+          if (adminUser) {
+            adminUser.walletBalance = (adminUser.walletBalance || 0) + commissionAmount;
+            await adminUser.save();
+
+            await WalletTransaction.create({
+              vendor: adminUser._id,
+              type: 'order_commission',
+              amount: commissionAmount,
+              description: `10% Admin Commission on vendor order #${order.invoiceNumber} ("${item.title}", Order Value ₹${itemTotal})`,
+              referenceId: order._id.toString(),
+              status: 'completed',
+              balanceAfter: adminUser.walletBalance,
+            });
+          }
         }
       }
     }
@@ -1963,9 +2016,7 @@ exports.settleVendorOrderItem = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'This item has already been settled to the vendor.' });
     }
 
-    const setting = await PlatformSetting.findOne();
-    const commissionPercent = setting ? setting.commissionRatePercent : 10;
-
+    const commissionPercent = 10;
     const itemTotal = (item.price || 0) * (item.quantity || 1);
     const platformCommission = Math.round((itemTotal * commissionPercent) / 100);
     const vendorPayout = itemTotal - platformCommission;
@@ -1981,10 +2032,28 @@ exports.settleVendorOrderItem = async (req, res, next) => {
           vendor: vendorUser._id,
           type: 'order_earning',
           amount: vendorPayout,
-          description: `Order item settlement payout for "${item.title}" (Order #${order.invoiceNumber})`,
+          description: `90% Vendor Payout (₹${vendorPayout}) for "${item.title}" (Order #${order.invoiceNumber}) after 10% Admin commission (₹${platformCommission})`,
           referenceId: order._id.toString(),
           status: 'completed',
           balanceAfter: vendorUser.walletBalance,
+        });
+      }
+    }
+
+    if (platformCommission > 0) {
+      const adminUser = await User.findOne({ role: 'admin' });
+      if (adminUser) {
+        adminUser.walletBalance = (adminUser.walletBalance || 0) + platformCommission;
+        await adminUser.save();
+
+        await WalletTransaction.create({
+          vendor: adminUser._id,
+          type: 'order_commission',
+          amount: platformCommission,
+          description: `10% Admin Commission on settled vendor order #${order.invoiceNumber} ("${item.title}", Order Value ₹${itemTotal})`,
+          referenceId: order._id.toString(),
+          status: 'completed',
+          balanceAfter: adminUser.walletBalance,
         });
       }
     }
@@ -1994,10 +2063,11 @@ exports.settleVendorOrderItem = async (req, res, next) => {
 
     res.status(200).json({
       success: true,
-      message: `Successfully settled ₹${vendorPayout} directly to vendor's wallet!`,
+      message: `Settled 90% (₹${vendorPayout}) to vendor wallet · 10% (₹${platformCommission}) retained as Admin commission!`,
       order,
       item,
       vendorPayout,
+      platformCommission,
     });
   } catch (err) {
     next(err);

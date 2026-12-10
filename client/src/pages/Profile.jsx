@@ -498,6 +498,9 @@ const Profile = () => {
             <div>
               <h3 className="font-extrabold text-base text-slate-900 truncate">{user?.name || 'Customer User'}</h3>
               <p className="text-xs text-slate-500 truncate">{user?.email}</p>
+              <p className="text-[10px] text-slate-400 mt-0.5">
+                Photo Preferred: 400×400 px (1:1 Square) · Max 5MB
+              </p>
               <div className="inline-flex items-center gap-1.5 mt-2 px-2.5 py-0.5 rounded-full bg-blue-50 text-[#0c2a5e] border border-blue-200 text-[11px] font-bold uppercase tracking-wider">
                 <ShieldCheck className="w-3.5 h-3.5 text-[#0c2a5e]" />
                 <span>Verified {user?.role || 'Customer'}</span>

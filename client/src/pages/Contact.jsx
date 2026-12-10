@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import api from '../services/api';
 import { useToast } from '../context/ToastContext';
+import { useSiteSettings, formatWhatsappDigits } from '../hooks/useSiteSettings';
 
 // Contact topics matching svworks.com.in/contact
 const topics = [
@@ -103,6 +104,7 @@ const faqs = [
 
 const Contact = () => {
   const { success, error } = useToast();
+  const siteSettings = useSiteSettings();
   const fileInputRef = useRef(null);
 
   const [selectedTopic, setSelectedTopic] = useState('where');
@@ -214,7 +216,7 @@ const Contact = () => {
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
           {/* WhatsApp Channel (Highlighted) */}
           <a
-            href="https://wa.me/919876543210?text=Hi%20SR%20Marketplace%2C%20I%20need%20help%20with%20an%20order."
+            href={`https://wa.me/${formatWhatsappDigits(siteSettings.whatsappNumber)}?text=Hi%20SR%20Marketplace%2C%20I%20need%20help%20with%20an%20order.`}
             target="_blank"
             rel="noopener noreferrer"
             className="flex items-center gap-3.5 p-3.5 sm:p-4 rounded-2xl bg-[#f0fbf4] border-2 border-[#25d366] hover:bg-[#e4f8ec] transition-all shadow-2xs group"
@@ -234,14 +236,14 @@ const Contact = () => {
                 </span>
               </div>
               <p className="text-[11px] text-slate-600 truncate mt-0.5">
-                Usually replies in 10 mins · 9am–9pm
+                {siteSettings.whatsappNumber} · Usually replies in 10 mins
               </p>
             </div>
           </a>
 
           {/* Phone Channel */}
           <a
-            href="tel:+919876543210"
+            href={`tel:${siteSettings.primaryPhone}`}
             className="flex items-center gap-3.5 p-3.5 sm:p-4 rounded-2xl bg-white border border-slate-200/90 hover:border-slate-300 transition-all shadow-2xs group"
           >
             <div className="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center flex-shrink-0 group-hover:scale-105 transition-transform">
@@ -252,14 +254,15 @@ const Contact = () => {
                 Call Us
               </h3>
               <p className="text-[11px] text-slate-600 truncate mt-0.5">
-                +91 98765 43210 · Mon–Sat, 9am–7pm
+                {siteSettings.primaryPhone}
+                {siteSettings.secondaryPhone ? ` · ${siteSettings.secondaryPhone}` : ''}
               </p>
             </div>
           </a>
 
           {/* Email Channel */}
           <a
-            href="mailto:support@srivenkateswaraindia.com"
+            href={`mailto:${siteSettings.supportEmail}`}
             className="flex items-center gap-3.5 p-3.5 sm:p-4 rounded-2xl bg-white border border-slate-200/90 hover:border-slate-300 transition-all shadow-2xs group"
           >
             <div className="w-11 h-11 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center flex-shrink-0 group-hover:scale-105 transition-transform">
@@ -270,7 +273,7 @@ const Contact = () => {
                 Email Support
               </h3>
               <p className="text-[11px] text-slate-600 truncate mt-0.5">
-                support@srivenkateswaraindia.com · 24h SLA
+                {siteSettings.supportEmail} · 24h SLA
               </p>
             </div>
           </a>
@@ -461,9 +464,14 @@ const Contact = () => {
                       {selectedTopic === 'defect' ? '(required for damaged/wrong items)' : '(optional)'}
                     </span>
                   </label>
-                  <label className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-dashed border-slate-300 hover:border-emerald-500 bg-slate-50/60 hover:bg-emerald-50/40 cursor-pointer transition text-xs font-medium text-slate-700">
-                    <Camera className="w-4 h-4 text-emerald-600 flex-shrink-0" />
-                    <span>Attach up to 3 photos or clip</span>
+                  <label className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-4 py-2.5 rounded-xl border border-dashed border-slate-300 hover:border-emerald-500 bg-slate-50/60 hover:bg-emerald-50/40 cursor-pointer transition text-xs font-medium text-slate-700">
+                    <span className="flex items-center gap-2">
+                      <Camera className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                      <span>Attach up to 3 photos or clip</span>
+                    </span>
+                    <span className="text-[10px] font-bold text-slate-500 bg-white px-2 py-0.5 rounded-md border border-slate-200">
+                      Preferred: 1200×900 px (4:3) or 1:1 · JPG/PNG/WEBP/MP4 (Max 10MB)
+                    </span>
                     <input
                       type="file"
                       ref={fileInputRef}
@@ -555,23 +563,42 @@ const Contact = () => {
           </div>
         </section>
 
-        {/* 5. Store Support Details & Grievance Officer (Matching svworks.com.in .sf-ct-two3, ZERO location mentions) */}
+        {/* 5. Store Support Details & Grievance Officer */}
         <section className="bg-white rounded-2xl sm:rounded-3xl p-5 sm:p-8 border border-slate-200/90 shadow-xs grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8">
           {/* Store Support Details */}
           <div className="space-y-3">
             <span className="text-[11px] font-black uppercase tracking-wider text-slate-400 block">
-              STORE DETAILS
+              STORE &amp; LOCATION DETAILS
             </span>
             <h3 className="text-sm font-black text-slate-900">
-              SR Marketplace
+              {siteSettings.platformName}
             </h3>
             <div className="space-y-1.5 text-xs text-slate-600">
               <p>
-                <strong>Support Hours:</strong> WhatsApp &amp; phone desk active 9:00 AM – 9:00 PM IST every day.
+                <strong>Location:</strong> {siteSettings.locationName}
               </p>
               <p>
-                <strong>Customer Assistance:</strong> Replies usually within 10 minutes on WhatsApp during working hours.
+                <strong>Address:</strong> {siteSettings.address}
               </p>
+              <p>
+                <strong>Phone:</strong> {siteSettings.primaryPhone}
+                {siteSettings.secondaryPhone ? ` / ${siteSettings.secondaryPhone}` : ''}
+              </p>
+              <p>
+                <strong>Support Hours:</strong> {siteSettings.businessHours}
+              </p>
+              {siteSettings.mapLink && (
+                <p>
+                  <a
+                    href={siteSettings.mapLink}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-emerald-700 font-bold hover:underline"
+                  >
+                    Open Location in Maps →
+                  </a>
+                </p>
+              )}
               <div className="pt-1 flex items-center gap-2 text-emerald-700 font-semibold">
                 <Link to="/products" className="hover:underline">Browse Products</Link>
                 <span>·</span>
@@ -592,14 +619,22 @@ const Contact = () => {
             </p>
             <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100 text-xs space-y-1 text-slate-700">
               <p>
-                <strong>Designated Officer:</strong> Grievance Officer, Sri Venkateswara India
+                <strong>Designated Officer:</strong> Grievance Officer, {siteSettings.platformName}
               </p>
               <p>
                 <strong>Email:</strong>{' '}
-                <a href="mailto:support@srivenkateswaraindia.com" className="text-emerald-700 font-semibold hover:underline">
-                  support@srivenkateswaraindia.com
+                <a href={`mailto:${siteSettings.grievanceEmail || siteSettings.supportEmail}`} className="text-emerald-700 font-semibold hover:underline">
+                  {siteSettings.grievanceEmail || siteSettings.supportEmail}
                 </a>
               </p>
+              {siteSettings.secondaryEmail && (
+                <p>
+                  <strong>Partner Desk:</strong>{' '}
+                  <a href={`mailto:${siteSettings.secondaryEmail}`} className="text-emerald-700 font-semibold hover:underline">
+                    {siteSettings.secondaryEmail}
+                  </a>
+                </p>
+              )}
               <p className="text-[11px] text-slate-500 pt-1">
                 Acknowledged within 48 hours · Resolved within 30 days.
               </p>

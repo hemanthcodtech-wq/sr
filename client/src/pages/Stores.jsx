@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import api from '../services/api';
 import { getS3ViewUrl } from '../utils/s3File';
+import { getStorePath } from '../utils/storeSlug';
 
 const Stores = () => {
   const [stores, setStores] = useState([]);
@@ -200,7 +201,7 @@ const Stores = () => {
               {/* Action Button */}
               <div className="p-2.5 sm:p-3.5 pt-0">
                 <Link
-                  to={`/stores/${store.vendor?._id || store.vendor || store._id}`}
+                  to={getStorePath(store)}
                   className="w-full py-1.5 sm:py-2 px-2 rounded-xl bg-[#0f8a48] hover:bg-[#0c723b] active:scale-95 text-white font-bold text-[10px] sm:text-xs flex items-center justify-center gap-1 transition cursor-pointer shadow-xs"
                 >
                   <span>Visit Shop</span>

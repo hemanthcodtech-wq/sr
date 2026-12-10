@@ -44,6 +44,7 @@ const storeSchema = new mongoose.Schema(
     },
     address: {
       street: { type: String, default: '' },
+      landmark: { type: String, default: '' },
       city: { type: String, default: '' },
       state: { type: String, default: '' },
       zipCode: { type: String, default: '' },
@@ -163,13 +164,21 @@ const storeSchema = new mongoose.Schema(
   }
 );
 
-// Auto-generate slug before save
-storeSchema.pre('save', function () {
+// Auto-generate clean URL slug from storeName (appending suffix only if another store uses it)
+storeSchema.pre('save', async function () {
   if (this.isModified('storeName') || !this.slug) {
-    this.slug = this.storeName
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '') + '-' + Math.random().toString(36).substring(2, 6);
+    const baseSlug =
+      String(this.storeName || 'store')
+        .toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '') || 'store';
+
+    const existing = await mongoose.model('Store').findOne({
+      slug: baseSlug,
+      _id: { $ne: this._id },
+    });
+    this.slug = existing ? `${baseSlug}-${this._id.toString().slice(-4)}` : baseSlug;
   }
 });
 

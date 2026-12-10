@@ -14,8 +14,10 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import Logo from '../components/Logo';
+import { useSiteSettings } from '../hooks/useSiteSettings';
 
 const About = () => {
+  const siteSettings = useSiteSettings();
   // Customer Commitments (Mirroring svworks.com.in/about "What you can hold us to")
   const commitments = [
     {
@@ -133,12 +135,15 @@ const About = () => {
                 className="w-12 h-12 sm:w-16 sm:h-16 object-contain filter drop-shadow-md"
               />
               <h1 className="text-2xl sm:text-4xl md:text-5xl font-black tracking-tight leading-tight text-white font-serif">
-                SR Marketplace
+                {siteSettings.platformName}
               </h1>
             </div>
 
             <p className="text-sm sm:text-base md:text-lg text-slate-200 leading-relaxed font-normal">
-              Founded in <strong>2020</strong>, <strong className="text-white">SR Marketplace</strong> is an ethical, technology-first multi-vendor E-commerce platform. We specialize in Retail and marketplace commerce, connecting verified local manufacturers, artisans, and independent brand outlets directly with consumers nationwide.
+              {siteSettings.aboutSummary}
+            </p>
+            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+              Founded in <strong>2020</strong>, <strong className="text-white">{siteSettings.platformName}</strong> is an ethical, technology-first multi-vendor E-commerce platform. We specialize in Retail and marketplace commerce, connecting verified local manufacturers, artisans, and independent brand outlets directly with consumers nationwide.
             </p>
 
             <p className="text-xs sm:text-sm text-slate-300 leading-relaxed pt-1">
@@ -312,52 +317,52 @@ const About = () => {
             STORE DETAILS
           </span>
           <dl className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 text-xs">
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100">
-              <dt className="text-slate-400 font-bold uppercase text-[10px] tracking-wider">
-                Legal Entity
-              </dt>
-              <dd className="font-bold text-slate-900 mt-0.5 text-xs sm:text-sm">
-                SR Marketplace
-              </dd>
-            </div>
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100">
+                <dt className="text-slate-400 font-bold uppercase text-[10px] tracking-wider">
+                  Legal Entity
+                </dt>
+                <dd className="font-bold text-slate-900 mt-0.5 text-xs sm:text-sm">
+                  {siteSettings.platformName}
+                </dd>
+              </div>
 
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100">
-              <dt className="text-slate-400 font-bold uppercase text-[10px] tracking-wider">
-                Business Type
-              </dt>
-              <dd className="font-bold text-slate-900 mt-0.5 text-xs sm:text-sm">
-                Multi-Vendor Retail E-Commerce Platform
-              </dd>
-            </div>
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100">
+                <dt className="text-slate-400 font-bold uppercase text-[10px] tracking-wider">
+                  Headquarters Location
+                </dt>
+                <dd className="font-bold text-slate-900 mt-0.5 text-xs sm:text-sm">
+                  {siteSettings.locationName}
+                </dd>
+              </div>
 
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100">
-              <dt className="text-slate-400 font-bold uppercase text-[10px] tracking-wider">
-                Fulfillment Network
-              </dt>
-              <dd className="font-bold text-slate-900 mt-0.5 text-xs sm:text-sm">
-                Direct Merchant &amp; Factory Hubs
-              </dd>
-            </div>
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100">
+                <dt className="text-slate-400 font-bold uppercase text-[10px] tracking-wider">
+                  Registered Address
+                </dt>
+                <dd className="font-bold text-slate-900 mt-0.5 text-xs">
+                  {siteSettings.address}
+                </dd>
+              </div>
 
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100">
-              <dt className="text-slate-400 font-bold uppercase text-[10px] tracking-wider">
-                Support Hours
-              </dt>
-              <dd className="font-bold text-slate-900 mt-0.5 text-xs sm:text-sm">
-                9:00 AM – 9:00 PM IST (Mon – Sun)
-              </dd>
-            </div>
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100">
+                <dt className="text-slate-400 font-bold uppercase text-[10px] tracking-wider">
+                  Support Hours
+                </dt>
+                <dd className="font-bold text-slate-900 mt-0.5 text-xs sm:text-sm">
+                  {siteSettings.businessHours}
+                </dd>
+              </div>
 
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100">
-              <dt className="text-slate-400 font-bold uppercase text-[10px] tracking-wider">
-                Customer &amp; Partner Desk
-              </dt>
-              <dd className="font-bold text-emerald-700 mt-0.5 text-xs sm:text-sm">
-                <Link to="/contact" className="hover:underline">
-                  support@srivenkateswaraindia.com · +91 98765 43210 →
-                </Link>
-              </dd>
-            </div>
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100">
+                <dt className="text-slate-400 font-bold uppercase text-[10px] tracking-wider">
+                  Customer &amp; Partner Desk
+                </dt>
+                <dd className="font-bold text-emerald-700 mt-0.5 text-xs sm:text-sm break-all">
+                  <Link to="/contact" className="hover:underline">
+                    {siteSettings.supportEmail} · {siteSettings.primaryPhone} →
+                  </Link>
+                </dd>
+              </div>
 
             <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100">
               <dt className="text-slate-400 font-bold uppercase text-[10px] tracking-wider">

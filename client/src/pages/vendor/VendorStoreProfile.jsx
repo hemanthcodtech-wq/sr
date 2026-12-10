@@ -23,8 +23,10 @@ import { Link } from 'react-router-dom';
 import VendorLayout from '../../components/vendor/VendorLayout';
 import { PageLoader } from '../../components/LoadingScreen';
 import api from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { getS3ViewUrl } from '../../utils/s3File';
+import { getStorePath } from '../../utils/storeSlug';
 
 const STORE_CATEGORIES = [
   'General',
@@ -38,6 +40,7 @@ const STORE_CATEGORIES = [
 ];
 
 const VendorStoreProfile = () => {
+  const { user, updateUserData, refreshUser } = useAuth();
   const { success, error, info } = useToast();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -114,6 +117,42 @@ const VendorStoreProfile = () => {
     }
   };
 
+  const syncStoreAcrossFrontend = (savedStore) => {
+    if (!savedStore) return;
+    setStoreData((prev) => ({ ...(prev || {}), store: savedStore }));
+    setFormData({
+      storeName: savedStore.storeName || '',
+      category: savedStore.category || 'General',
+      phone: savedStore.phone || '',
+      description: savedStore.description || '',
+      logo: savedStore.logo || '',
+      banner: savedStore.banner || '',
+      address: {
+        street: savedStore.address?.street || '',
+        landmark: savedStore.address?.landmark || '',
+        city: savedStore.address?.city || '',
+        state: savedStore.address?.state || 'Andhra Pradesh',
+        zipCode: savedStore.address?.zipCode || '',
+      },
+      bankDetails: {
+        accountHolder: savedStore.bankDetails?.accountHolder || '',
+        bankName: savedStore.bankDetails?.bankName || '',
+        accountNumber: savedStore.bankDetails?.accountNumber || '',
+        ifscCode: savedStore.bankDetails?.ifscCode || '',
+        upiId: savedStore.bankDetails?.upiId || '',
+      },
+    });
+    if (user) {
+      updateUserData({
+        ...user,
+        phone: savedStore.phone || user.phone,
+        store: savedStore,
+      });
+    }
+    window.dispatchEvent(new CustomEvent('store-updated', { detail: savedStore }));
+    refreshUser?.();
+  };
+
   const handleFileUpload = async (file, type) => {
     if (!file) return;
 
@@ -128,29 +167,41 @@ const VendorStoreProfile = () => {
     }
 
     const data = new FormData();
-    data.append('image', file);
+    data.append('folder', 'store_branding');
+    data.append('file', file);
 
     if (type === 'banner') setUploadingBanner(true);
     if (type === 'logo') setUploadingLogo(true);
 
     try {
-      info(`Uploading ${type} to Cloudinary...`);
-      const res = await api.post('/products/upload-image', data, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
+      info(`Uploading ${type === 'banner' ? 'Store Banner' : 'Store Logo'} to AWS S3...`);
+      let uploadedUrl = '';
+      try {
+        const res = await api.post('/files/upload', data);
+        uploadedUrl = res.data?.viewUrl || res.data?.url || '';
+      } catch {
+        const fallbackData = new FormData();
+        fallbackData.append('image', file);
+        const fallbackRes = await api.post('/products/upload-image', fallbackData);
+        uploadedUrl = fallbackRes.data?.url || '';
+      }
 
-      if (res.data?.url) {
-        setFormData((prev) => ({
-          ...prev,
-          [type]: res.data.url,
-        }));
-        success(`${type === 'banner' ? 'Store Banner' : 'Store Logo'} uploaded to Cloudinary!`);
-      } else {
+      if (!uploadedUrl) {
         error(`Failed to upload ${type}`);
+        return;
+      }
+
+      // Persist immediately to MongoDB so storefront & dashboard reflect the change right away
+      const saveRes = await api.put('/vendors/my-store', { [type]: uploadedUrl });
+      if (saveRes.data?.success && saveRes.data?.store) {
+        syncStoreAcrossFrontend(saveRes.data.store);
+        success(`${type === 'banner' ? 'Store Banner' : 'Store Logo'} uploaded & saved live!`);
+      } else {
+        error(`Uploaded ${type}, but could not save to store database`);
       }
     } catch (err) {
       console.error(`Upload error for ${type}:`, err);
-      error(err.response?.data?.message || `Failed to upload ${type} to Cloudinary`);
+      error(err.response?.data?.message || `Failed to upload & save ${type}`);
     } finally {
       if (type === 'banner') setUploadingBanner(false);
       if (type === 'logo') setUploadingLogo(false);
@@ -168,8 +219,12 @@ const VendorStoreProfile = () => {
     try {
       const res = await api.put('/vendors/my-store', formData);
       if (res.data?.success) {
-        success('Store Profile, Banner & Bank Details saved successfully!');
-        fetchStore();
+        if (res.data.store) {
+          syncStoreAcrossFrontend(res.data.store);
+        } else {
+          await fetchStore();
+        }
+        success('Store Profile, Banner & Bank Details saved to database & updated live!');
       }
     } catch (err) {
       error(err.response?.data?.message || 'Failed to update store profile');
@@ -198,7 +253,7 @@ const VendorStoreProfile = () => {
       actions={
         store?._id && (
           <Link
-            to={`/stores/${store.vendor?._id || store.vendor || store._id}`}
+            to={getStorePath(store)}
             target="_blank"
             className="px-4 py-2 rounded-2xl bg-white border border-slate-200/90 text-slate-700 hover:bg-slate-50 font-bold text-xs flex items-center gap-1.5 shadow-2xs transition"
           >
@@ -229,19 +284,35 @@ const VendorStoreProfile = () => {
           </div>
         </div>
 
-        {/* 1. STORE BANNER & LOGO BRANDING (CLOUDINARY) */}
+        {/* 1. STORE BANNER & LOGO BRANDING (AWS S3) */}
         <div className="bg-white/85 backdrop-blur-xl p-6 sm:p-7 rounded-3xl border border-white/90 shadow-[0_8px_30px_rgb(0,0,0,0.03)] space-y-5">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
             <div className="flex items-center gap-2.5">
               <ImageIcon className="w-5 h-5 text-amber-500" />
               <div>
                 <h2 className="text-base font-black text-slate-900">Store Banner &amp; Brand Logo</h2>
-                <p className="text-xs text-slate-500 font-medium">Uploaded to Cloudinary CDN &amp; showcased on your storefront</p>
+                <p className="text-xs text-slate-500 font-medium">Hosted on AWS S3 &amp; showcased live on your public store card</p>
+                <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200">
+                    Preferred Banner: 1200×400 px (3:1 Wide)
+                  </span>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-blue-50 text-blue-800 border border-blue-200">
+                    Preferred Logo: 512×512 px (1:1 Square)
+                  </span>
+                </div>
               </div>
             </div>
-            <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
-              Cloudinary Synced
-            </span>
+            <div className="flex items-center gap-2">
+              <Link
+                to="/vendor/banners"
+                className="text-[11px] font-bold px-3 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition"
+              >
+                Manage Hero Carousel →
+              </Link>
+              <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
+                S3 Auto-Saved
+              </span>
+            </div>
           </div>
 
           {/* Hidden File Inputs */}
@@ -251,7 +322,9 @@ const VendorStoreProfile = () => {
             accept="image/*"
             className="hidden"
             onChange={(e) => {
-              if (e.target.files?.[0]) handleFileUpload(e.target.files[0], 'banner');
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (file) handleFileUpload(file, 'banner');
             }}
           />
           <input
@@ -260,7 +333,9 @@ const VendorStoreProfile = () => {
             accept="image/*"
             className="hidden"
             onChange={(e) => {
-              if (e.target.files?.[0]) handleFileUpload(e.target.files[0], 'logo');
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (file) handleFileUpload(file, 'logo');
             }}
           />
 
@@ -272,6 +347,11 @@ const VendorStoreProfile = () => {
                 <img
                   src={getS3ViewUrl(formData.banner)}
                   alt="Store Banner"
+                  onError={(e) => {
+                    e.currentTarget.onerror = null;
+                    e.currentTarget.src =
+                      'https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=1600&auto=format&fit=crop&q=80';
+                  }}
                   className="w-full h-full object-cover"
                 />
               ) : (
@@ -344,14 +424,14 @@ const VendorStoreProfile = () => {
           </div>
 
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-[11px] text-slate-500 font-medium pt-1">
-            <span>Supported image formats: JPG, PNG, WEBP. Files are auto-optimized and delivered via Cloudinary CDN.</span>
+            <span>Banner: 1200×400 px (3:1) · Logo: 512×512 px (1:1) · JPG, PNG, WEBP (Max 8MB)</span>
             <button
               type="button"
               onClick={() => logoInputRef.current?.click()}
               className="text-blue-600 hover:text-blue-700 font-bold hover:underline cursor-pointer flex items-center gap-1"
             >
               <UploadCloud className="w-3.5 h-3.5" />
-              <span>Upload Custom Store Logo (Square 1:1)</span>
+              <span>Upload Store Logo (512×512 px · 1:1)</span>
             </button>
           </div>
         </div>

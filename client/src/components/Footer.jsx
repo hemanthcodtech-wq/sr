@@ -13,8 +13,10 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import Logo from './Logo';
+import { useSiteSettings } from '../hooks/useSiteSettings';
 
 const Footer = () => {
+  const siteSettings = useSiteSettings();
   return (
     <footer className="bg-[#04101e] text-slate-300 text-xs border-t border-slate-800 select-none">
       {/* Main Footer Navigation Columns */}
@@ -27,7 +29,7 @@ const Footer = () => {
               <Logo theme="dark" variant="brand" size="lg" showTagline={false} />
             </div>
             <p className="text-slate-400 leading-relaxed text-xs">
-              Your premier multi-vendor marketplace connecting you directly with trusted local stores, verified brand outlets, and artisans across India.
+              {siteSettings.aboutSummary}
             </p>
             <div className="flex items-center gap-1.5 text-[11px] text-emerald-400 font-semibold bg-emerald-950/40 border border-emerald-500/30 px-3 py-1.5 rounded-xl w-fit">
               <CheckCircle2 className="w-3.5 h-3.5" />
@@ -196,18 +198,36 @@ const Footer = () => {
             <div className="space-y-3 text-slate-400">
               <div className="flex items-start gap-2.5">
                 <MapPin className="w-4 h-4 text-emerald-400 flex-shrink-0 mt-0.5" />
-                <span>RS Commercial Complex, Whitefield Main Road, Bengaluru, KA - 560066</span>
+                <span>{siteSettings.address}</span>
               </div>
               <div className="flex items-center gap-2.5">
                 <Phone className="w-4 h-4 text-emerald-400 flex-shrink-0" />
-                <span className="text-white font-bold">+91 98765 43210</span>
+                <div className="flex flex-col">
+                  <a href={`tel:${siteSettings.primaryPhone}`} className="text-white font-bold hover:text-emerald-400 transition">
+                    {siteSettings.primaryPhone}
+                  </a>
+                  {siteSettings.secondaryPhone && (
+                    <a href={`tel:${siteSettings.secondaryPhone}`} className="text-[11px] text-slate-400 hover:text-emerald-400 transition">
+                      {siteSettings.secondaryPhone}
+                    </a>
+                  )}
+                </div>
               </div>
               <div className="flex items-center gap-2.5">
                 <Mail className="w-4 h-4 text-emerald-400 flex-shrink-0" />
-                <span>support@srivenkateswaraindia.com</span>
+                <div className="flex flex-col min-w-0">
+                  <a href={`mailto:${siteSettings.supportEmail}`} className="hover:text-emerald-400 transition break-all">
+                    {siteSettings.supportEmail}
+                  </a>
+                  {siteSettings.secondaryEmail && (
+                    <a href={`mailto:${siteSettings.secondaryEmail}`} className="text-[11px] text-slate-400 hover:text-emerald-400 transition break-all">
+                      {siteSettings.secondaryEmail}
+                    </a>
+                  )}
+                </div>
               </div>
               <div className="pt-2 text-[11px] text-slate-500">
-                Operating Hours: Mon - Sat, 9:00 AM - 9:00 PM IST
+                Operating Hours: {siteSettings.businessHours}
               </div>
             </div>
           </div>
@@ -222,14 +242,13 @@ const Footer = () => {
             © 2026 Sri Venkateswara India (SR Multi-Vendor Marketplace) • <strong className="text-amber-400">SHOP • SUPPORT • GROW</strong>. All Rights Reserved.
           </div>
 
-          {/* Payment Badges */}
-          <div className="flex items-center gap-2">
+          {/* Payment Badges (Prepaid Online Only — No COD) */}
+          <div className="flex items-center gap-2 flex-wrap justify-center">
             <span className="text-slate-400">100% Secure Checkout:</span>
             <span className="px-2 py-0.5 bg-slate-800 text-slate-200 border border-slate-700 rounded font-bold text-[10px]">UPI</span>
             <span className="px-2 py-0.5 bg-slate-800 text-slate-200 border border-slate-700 rounded font-bold text-[10px]">RuPay</span>
             <span className="px-2 py-0.5 bg-slate-800 text-slate-200 border border-slate-700 rounded font-bold text-[10px]">Visa</span>
             <span className="px-2 py-0.5 bg-slate-800 text-slate-200 border border-slate-700 rounded font-bold text-[10px]">Mastercard</span>
-            <span className="px-2 py-0.5 bg-slate-800 text-slate-200 border border-slate-700 rounded font-bold text-[10px]">COD</span>
           </div>
 
           <div className="flex items-center gap-3">

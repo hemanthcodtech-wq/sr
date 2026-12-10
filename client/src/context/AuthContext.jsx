@@ -1,7 +1,8 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import api from '../services/api';
 
-const AuthContext = createContext(null);
+const AuthContext =
+  globalThis.__SV_AUTH_CONTEXT__ || (globalThis.__SV_AUTH_CONTEXT__ = createContext(null));
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(() => {

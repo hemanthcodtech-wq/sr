@@ -26,6 +26,7 @@ import {
   User,
   Quote,
 } from 'lucide-react';
+import { getStorePath } from '../utils/storeSlug';
 import api from '../services/api';
 import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
@@ -412,7 +413,7 @@ const ProductDetail = () => {
           <div className="flex items-center gap-2 text-xs">
             <span className="text-slate-500">Sold by</span>
             <Link
-              to={product.vendor?._id ? `/stores/${product.vendor._id}` : product.vendor ? `/stores/${product.vendor}` : product.store?._id ? `/stores/${product.store._id}` : '/stores'}
+              to={product.store ? getStorePath(product.store) : product.vendor?._id ? `/stores/${product.vendor._id}` : product.vendor ? `/stores/${product.vendor}` : '/stores'}
               className="font-bold text-purple-700 hover:text-purple-900 hover:underline flex items-center gap-1"
             >
               <span>{storeName}</span>

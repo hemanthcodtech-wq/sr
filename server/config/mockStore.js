@@ -432,13 +432,27 @@ let mockSettlements = [];
 let mockTransactions = [];
 
 let mockSettings = {
-  referralBonusAmount: 500, // ₹500 fixed vendor referral bonus
+  referralBonusAmount: 500, // Legacy setting kept for compatibility
   enrollmentFee: 999,
   planDurationDays: 365,
   commissionRatePercent: 10,
   minWithdrawalAmount: 500,
-  platformName: 'SR Multi-Vendor Marketplace',
-  supportEmail: 'support@srmarketplace.online',
+  platformName: 'Sri Venkateswara India (SR Marketplace)',
+  locationName: 'Whitefield, Bengaluru, Karnataka',
+  address: 'RS Commercial Complex, Whitefield Main Road, Bengaluru, KA - 560066',
+  city: 'Bengaluru',
+  state: 'Karnataka',
+  pincode: '560066',
+  mapLink: '',
+  primaryPhone: '+91 98765 43210',
+  secondaryPhone: '',
+  whatsappNumber: '+91 98765 43210',
+  supportEmail: 'support@srivenkateswaraindia.com',
+  secondaryEmail: '',
+  grievanceEmail: 'support@srivenkateswaraindia.com',
+  businessHours: 'Mon - Sat, 9:00 AM - 9:00 PM IST',
+  aboutSummary:
+    'Your premier multi-vendor marketplace connecting you directly with trusted local stores, verified brand outlets, and artisans across India.',
   customerReferralDiscountAmount: 100, // ₹100 discount voucher for customer referrals
   customerReferralMinSpend: 499,
   customerReferralDiscountType: 'flat',

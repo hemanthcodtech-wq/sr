@@ -25,6 +25,7 @@ import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
 import api from '../services/api';
 import { getS3ViewUrl } from '../utils/s3File';
+import { getStorePath } from '../utils/storeSlug';
 
 const categoryBgColors = [
   'bg-[#e8f0fe] border-blue-200/60',
@@ -179,7 +180,6 @@ const Home = () => {
   // Vendors strictly from real database stores
   const displayVendors = useMemo(() => {
     return stores.map((s) => {
-      const vendorId = s.vendor?._id || s.vendor || s._id;
       return {
         id: s._id,
         name: s.storeName,
@@ -187,7 +187,7 @@ const Home = () => {
         logo: getS3ViewUrl(s.logo || ''),
         rating: Number(s.rating || 0),
         badge: (s.storeName || 'ST').substring(0, 2).toUpperCase(),
-        link: `/stores/${vendorId}`,
+        link: getStorePath(s),
       };
     });
   }, [stores]);

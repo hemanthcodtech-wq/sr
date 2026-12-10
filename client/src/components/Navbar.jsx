@@ -271,7 +271,8 @@ const Navbar = () => {
   };
 
   return (
-    <header className="sticky top-0 z-40 bg-[#051527] text-white shadow-lg select-none w-full">
+    <>
+      <header className="sticky top-0 z-40 bg-[#051527] text-white shadow-lg select-none w-full">
       {/* 1. Main Navigation Bar */}
       <div className="w-full px-3 sm:px-6 lg:px-8 py-2 sm:py-2.5">
         <div className="flex items-center justify-between gap-2.5 sm:gap-6 md:gap-8 min-h-[50px] sm:min-h-[54px]">
@@ -578,27 +579,28 @@ const Navbar = () => {
         </div>
       </div>
 
-      {/* 3. Mobile Navigation Drawer */}
+      </header>
+
+      {/* 3. Mobile Navigation Drawer (rendered outside <header> stacking context, above BottomNav) */}
       {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 md:hidden flex">
+        <div className="fixed inset-0 z-[60] md:hidden flex">
           <div
             className="fixed inset-0 bg-black/60 backdrop-blur-xs transition-opacity"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <div className="relative w-4/5 max-w-sm bg-white text-slate-900 h-full overflow-y-auto p-5 shadow-2xl z-10 flex flex-col justify-between animate-in slide-in-from-left duration-200">
-            <div className="space-y-4">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                <Logo theme="light" variant="brand" size="md" showTagline={false} />
-                <button
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="p-1 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
-                  aria-label="Close menu"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
+          <div className="relative w-4/5 max-w-sm bg-white text-slate-900 h-[100dvh] max-h-[100dvh] shadow-2xl z-10 flex flex-col overflow-hidden animate-in slide-in-from-left duration-200">
+            <div className="flex items-center justify-between px-5 pt-5 pb-3 border-b border-slate-100 shrink-0">
+              <Logo theme="light" variant="brand" size="md" showTagline={false} />
+              <button
+                onClick={() => setMobileMenuOpen(false)}
+                className="p-1 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
+                aria-label="Close menu"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
 
-              <div className="space-y-1 text-sm font-semibold text-slate-700">
+            <div className="flex-1 overflow-y-auto overscroll-contain px-5 py-4 space-y-1 text-sm font-semibold text-slate-700">
                 <Link
                   to="/"
                   onClick={() => setMobileMenuOpen(false)}
@@ -686,14 +688,14 @@ const Navbar = () => {
                     <span>My Orders</span>
                   </Link>
                 )}
-              </div>
             </div>
 
-            <div className="pt-4 border-t border-slate-100">
+            <div className="shrink-0 px-5 pt-3 pb-6 border-t border-slate-100 bg-white">
               {isAuthenticated ? (
                 <button
+                  type="button"
                   onClick={handleLogout}
-                  className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-rose-50 text-rose-600 font-bold text-xs"
+                  className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold text-xs cursor-pointer transition"
                 >
                   <LogOut className="w-4 h-4" />
                   <span>Sign Out</span>
@@ -720,7 +722,7 @@ const Navbar = () => {
           </div>
         </div>
       )}
-    </header>
+    </>
   );
 };
 

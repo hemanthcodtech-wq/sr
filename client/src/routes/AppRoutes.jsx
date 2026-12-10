@@ -38,6 +38,7 @@ import VendorOrderDetail from '../pages/vendor/VendorOrderDetail';
 import VendorWallet from '../pages/vendor/VendorWallet';
 import VendorPromote from '../pages/vendor/VendorPromote';
 import VendorStoreProfile from '../pages/vendor/VendorStoreProfile';
+import VendorBanners from '../pages/vendor/VendorBanners';
 
 // Admin Pages
 import AdminLogin from '../pages/admin/AdminLogin';
@@ -199,6 +200,14 @@ const AppRoutes = () => {
         element={
           <ProtectedRoute allowedRoles={['vendor', 'admin']}>
             <VendorStoreProfile />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/vendor/banners"
+        element={
+          <ProtectedRoute allowedRoles={['vendor', 'admin']}>
+            <VendorBanners />
           </ProtectedRoute>
         }
       />

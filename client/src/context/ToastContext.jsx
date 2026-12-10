@@ -1,7 +1,8 @@
 import React, { createContext, useContext, useState, useCallback } from 'react';
 import { CheckCircle2, AlertCircle, Info, AlertTriangle, X } from 'lucide-react';
 
-const ToastContext = createContext(null);
+const ToastContext =
+  globalThis.__SV_TOAST_CONTEXT__ || (globalThis.__SV_TOAST_CONTEXT__ = createContext(null));
 
 export const ToastProvider = ({ children }) => {
   const [toasts, setToasts] = useState([]);

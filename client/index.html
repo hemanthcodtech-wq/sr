@@ -3,8 +3,29 @@
 
 <head>
   <meta charset="UTF-8" />
-  <link rel="icon" type="image/png" href="/logo.png" />
-  <link rel="apple-touch-icon" href="/logo.png" />
+  <link id="app-favicon" rel="icon" type="image/png" href="/icons/customer-192.png" />
+  <link id="app-apple-icon" rel="apple-touch-icon" href="/icons/customer-192.png" />
+  <link id="app-manifest" rel="manifest" href="/manifest-customer.webmanifest" />
+  <meta id="app-theme-color" name="theme-color" content="#0f8a48" />
+  <script>
+    (function () {
+      try {
+        var p = window.location.pathname || '/';
+        var role = p.indexOf('/admin') === 0 ? 'admin' : p.indexOf('/vendor') === 0 ? 'vendor' : 'customer';
+        var map = {
+          customer: { m: '/manifest-customer.webmanifest', i: '/icons/customer-192.png', c: '#0f8a48' },
+          vendor:   { m: '/manifest-vendor.webmanifest',   i: '/icons/vendor-192.png',   c: '#0c2a5e' },
+          admin:    { m: '/manifest-admin.webmanifest',    i: '/icons/admin-192.png',    c: '#312e81' }
+        };
+        var cfg = map[role];
+        document.getElementById('app-manifest').setAttribute('href', cfg.m);
+        document.getElementById('app-favicon').setAttribute('href', cfg.i);
+        document.getElementById('app-apple-icon').setAttribute('href', cfg.i);
+        document.getElementById('app-theme-color').setAttribute('content', cfg.c);
+        window.__SR_INITIAL_PWA_ROLE__ = role;
+      } catch (e) {}
+    })();
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Sri Venkateswara India (SR) | Multi-Vendor Online Shopping Marketplace</title>
   <meta name="description"
@@ -31,7 +52,6 @@
   <meta name="twitter:description"
     content="Shop verified products, hot deals, trending collections, and direct merchant stores on Sri Venkateswara India." />
   <meta name="twitter:image" content="https://srivenkateswaraindia.com/logo.png" />
-  <meta name="theme-color" content="#081e36" />
   <!-- Structured Data (Organization & WebSite SearchAction for apex & www) -->
   <script type="application/ld+json">
       {

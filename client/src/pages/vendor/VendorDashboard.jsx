@@ -28,6 +28,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import api from '../../services/api';
 import { getS3ViewUrl } from '../../utils/s3File';
+import { getStorePath } from '../../utils/storeSlug';
 
 const VendorDashboard = () => {
   const { user } = useAuth();
@@ -266,7 +267,7 @@ const VendorDashboard = () => {
               )}
               {storeData?.store?._id && (
                 <Link
-                  to={`/stores/${storeData.store.vendor?._id || storeData.store.vendor || storeData.store._id}`}
+                  to={getStorePath(storeData.store)}
                   target="_blank"
                   className="px-4 py-2 rounded-xl bg-white border border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-slate-900 font-bold text-xs flex items-center gap-1.5 shadow-2xs transition cursor-pointer"
                 >

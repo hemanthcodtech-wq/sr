@@ -123,7 +123,7 @@ Address Line: ${addr.street || ''}
 ${addr.landmark ? `Landmark: ${addr.landmark}\n` : ''}City: ${addr.city || ''}
 State: ${addr.state || ''}
 PIN Code: ${addr.zipCode || addr.pincode || ''}
-Payment Mode: ${order.paymentMethod === 'Cash on Delivery' ? 'Cash on Delivery (COD)' : 'Prepaid (Paid by Customer)'}`;
+Payment Mode: Prepaid Online (Paid by Customer)`;
 
     navigator.clipboard.writeText(text);
     success('Copied complete DeoDap order payload (SKU + Address) to clipboard!');
@@ -664,7 +664,7 @@ Payment Mode: ${order.paymentMethod === 'Cash on Delivery' ? 'Cash on Delivery (
             {/* Export & External Link Actions */}
             <div className="flex items-center gap-2 flex-wrap">
               <a
-                href="https://wukusy.app/dropshiper/orders"
+                href="https://wukusy.app/login"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-md shadow-indigo-600/20 active:scale-98 transition"
@@ -904,11 +904,10 @@ Payment Mode: ${order.paymentMethod === 'Cash on Delivery' ? 'Cash on Delivery (
                       {/* COPY WHOLE ADDRESS BUTTON FOR DEODAP WEBSITE */}
                       <button
                         onClick={() => handleCopyCustomerAddress(order)}
-                        className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer border ${
-                          isCopied
+                        className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer border ${isCopied
                             ? 'bg-emerald-600 text-white border-emerald-600'
                             : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-200'
-                        }`}
+                          }`}
                         title="Copy full shipping address formatted for DeoDap checkout"
                       >
                         {isCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
@@ -979,24 +978,23 @@ Payment Mode: ${order.paymentMethod === 'Cash on Delivery' ? 'Cash on Delivery (
                                 )}
 
                                 <span
-                                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                                    status === 'ordered_on_source'
+                                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${status === 'ordered_on_source'
                                       ? 'bg-blue-100 text-blue-800'
                                       : status === 'shipped_by_source'
-                                      ? 'bg-amber-100 text-amber-800'
-                                      : status === 'delivered_to_customer'
-                                      ? 'bg-emerald-100 text-emerald-800'
-                                      : 'bg-rose-100 text-rose-800'
-                                  }`}
+                                        ? 'bg-amber-100 text-amber-800'
+                                        : status === 'delivered_to_customer'
+                                          ? 'bg-emerald-100 text-emerald-800'
+                                          : 'bg-rose-100 text-rose-800'
+                                    }`}
                                 >
                                   ●{' '}
                                   {status === 'ordered_on_source'
                                     ? (item.sourceType === 'admin_catalog' || item.sourceAdminProduct ? 'Prepared at Central Warehouse' : 'Ordered on DeoDap')
                                     : status === 'shipped_by_source'
-                                    ? 'Dispatched via Courier'
-                                    : status === 'delivered_to_customer'
-                                    ? 'Delivered to Customer'
-                                    : (item.sourceType === 'admin_catalog' || item.sourceAdminProduct ? 'Action Required: Central Warehouse Dispatch' : 'Action Required: Place on DeoDap')}
+                                      ? 'Dispatched via Courier'
+                                      : status === 'delivered_to_customer'
+                                        ? 'Delivered to Customer'
+                                        : (item.sourceType === 'admin_catalog' || item.sourceAdminProduct ? 'Action Required: Central Warehouse Dispatch' : 'Action Required: Place on DeoDap')}
                                 </span>
 
                                 {item.sku && (
@@ -1150,11 +1148,10 @@ Payment Mode: ${order.paymentMethod === 'Cash on Delivery' ? 'Cash on Delivery (
                     <button
                       key={num}
                       onClick={() => setCurrentPage(num)}
-                      className={`w-8 h-8 rounded-xl text-xs font-bold transition cursor-pointer ${
-                        currentPage === num
+                      className={`w-8 h-8 rounded-xl text-xs font-bold transition cursor-pointer ${currentPage === num
                           ? 'bg-[#0c2a5e] text-white shadow-xs'
                           : 'border border-slate-200 text-slate-700 hover:bg-slate-50'
-                      }`}
+                        }`}
                     >
                       {num}
                     </button>

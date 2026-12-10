@@ -431,8 +431,8 @@ const StoreDetail = () => {
         </span>
       </div>
 
-      {/* 1. Store Header Card Filled with Vendor's Uploaded Store Banner */}
-      <section className="relative rounded-2xl sm:rounded-3xl overflow-hidden border border-slate-200/80 shadow-sm bg-slate-900 text-white min-h-[145px] sm:min-h-[180px] md:min-h-[195px] flex flex-col justify-end">
+      {/* 1. Store Header Card Filled with Vendor's Uploaded Store Banner (Clean: Banner + Store Name + Contact/Share) */}
+      <section className="relative rounded-2xl sm:rounded-3xl overflow-hidden border border-slate-200/80 shadow-sm bg-slate-900 text-white min-h-[150px] sm:min-h-[190px] md:min-h-[210px] flex flex-col justify-end">
         <img
           src={
             getS3ViewUrl(store.banner) ||
@@ -446,68 +446,18 @@ const StoreDetail = () => {
           }}
           className="absolute inset-0 w-full h-full object-cover object-center"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-slate-950/92 via-slate-950/60 to-slate-950/25" />
+        <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/25 to-transparent" />
 
-        <div className="relative z-10 p-3.5 sm:p-5 md:p-6 flex flex-col lg:flex-row lg:items-end justify-between gap-3.5 sm:gap-5">
-          {/* Logo & Store Identity */}
-          <div className="flex items-start sm:items-center gap-3 sm:gap-4 min-w-0">
-            <div className="w-14 h-14 sm:w-20 sm:h-20 rounded-xl sm:rounded-2xl bg-white p-1 shadow-xl border-2 border-white/90 overflow-hidden shrink-0 relative">
-              <img
-                src={getS3ViewUrl(store.logo) || 'https://images.unsplash.com/photo-1544717305-2782549b5136?w=200&auto=format&fit=crop&q=80'}
-                alt={store.storeName}
-                onError={(e) => {
-                  e.currentTarget.onerror = null;
-                  e.currentTarget.src = '/logo.png';
-                }}
-                className="w-full h-full object-cover rounded-lg sm:rounded-xl"
-              />
-              <div
-                className="absolute bottom-0.5 right-0.5 bg-emerald-500 rounded-full p-0.5 border border-white"
-                title="Active Verified Merchant"
-              >
-                <CheckCircle2 className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-white" />
-              </div>
-            </div>
-
-            <div className="space-y-1 sm:space-y-1.5 min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                <h1 className="text-base sm:text-2xl md:text-3xl font-black text-white tracking-tight drop-shadow-sm leading-tight truncate max-w-full">
-                  {store.storeName}
-                </h1>
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] sm:text-[11px] font-bold bg-amber-400 text-slate-950 shadow-xs shrink-0">
-                  <Crown className="w-2.5 h-2.5 sm:w-3 sm:h-3 fill-slate-950" />
-                  <span>Official Flagship</span>
-                </span>
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/90 text-white text-[9.5px] sm:text-[11px] font-extrabold backdrop-blur-xs shrink-0">
-                  <CheckCircle2 className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-white" />
-                  <span>KYC Verified</span>
-                </span>
-              </div>
-
-              {store.description && (
-                <p className="text-[11px] sm:text-xs md:text-sm text-slate-200 max-w-2xl line-clamp-1 sm:line-clamp-2 drop-shadow-2xs">
-                  {store.description}
-                </p>
-              )}
-
-              <div className="flex flex-wrap items-center gap-1.5 text-[10px] sm:text-xs pt-0.5">
-                <span className="font-extrabold text-white bg-white/15 backdrop-blur-md border border-white/20 px-2 py-0.5 rounded-md">
-                  {store.category || 'General Store'}
-                </span>
-                <span className="inline-flex items-center gap-1 font-bold text-amber-200 bg-black/35 backdrop-blur-md border border-white/15 px-2 py-0.5 rounded-md">
-                  <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
-                  <span>{store.rating || '4.9'} ({store.numReviews || 12} reviews)</span>
-                </span>
-                <span className="inline-flex items-center gap-1 font-bold text-slate-100 bg-black/35 backdrop-blur-md border border-white/15 px-2 py-0.5 rounded-md">
-                  <Package className="w-3 h-3 text-emerald-300" />
-                  <span>{products.length} Products</span>
-                </span>
-              </div>
-            </div>
+        <div className="relative z-10 p-3.5 sm:p-5 md:p-6 flex flex-col sm:flex-row sm:items-end justify-between gap-3 sm:gap-4">
+          {/* Store Name Only */}
+          <div className="min-w-0">
+            <h1 className="text-lg sm:text-2xl md:text-3xl font-black text-white tracking-tight drop-shadow-md leading-tight truncate">
+              {store.storeName}
+            </h1>
           </div>
 
-          {/* Responsive Action Row */}
-          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0 w-full lg:w-auto">
+          {/* Responsive Phone, Email & Share Buttons */}
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0 w-full sm:w-auto">
             {store.phone && (
               <a
                 href={`tel:${store.phone}`}
@@ -529,7 +479,7 @@ const StoreDetail = () => {
             <button
               type="button"
               onClick={handleShare}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-md text-white font-bold text-[11px] sm:text-xs border border-white/25 transition active:scale-95 cursor-pointer shrink-0"
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white/20 hover:bg-white/30 backdrop-blur-md text-white font-bold text-[11px] sm:text-xs border border-white/30 transition active:scale-95 cursor-pointer shrink-0"
               title="Share Storefront"
             >
               <Share2 className="w-3.5 h-3.5" />

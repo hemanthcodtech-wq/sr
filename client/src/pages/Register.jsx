@@ -30,18 +30,41 @@ import { useToast } from '../context/ToastContext';
 import Logo from '../components/Logo';
 import api from '../services/api';
 
+const REGISTER_DRAFT_KEY = 'sr_register_draft';
+const PENDING_OTP_KEY = 'sr_pending_otp';
+
+const readStoredJson = (key) => {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+};
+
 const Register = () => {
-  const [role, setRole] = useState('customer'); // 'customer' | 'vendor'
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('');
+  const initialDraft = readStoredJson(REGISTER_DRAFT_KEY);
+  const initialPendingOtp = readStoredJson(PENDING_OTP_KEY);
+
+  const [role, setRole] = useState(initialDraft?.role || 'customer'); // 'customer' | 'vendor'
+  const [name, setName] = useState(initialDraft?.name || '');
+  const [email, setEmail] = useState(initialDraft?.email || '');
+  const [phone, setPhone] = useState(initialDraft?.phone || '');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [referralCode, setReferralCode] = useState('');
-  const [showReferralInput, setShowReferralInput] = useState(false);
+  const [referralCode, setReferralCode] = useState(initialDraft?.referralCode || '');
+  const [showReferralInput, setShowReferralInput] = useState(Boolean(initialDraft?.showReferralInput));
   const [agreeTerms, setAgreeTerms] = useState(true);
+
+  // Saved remote KYC doc metadata from an unverified attempt (so user can edit & retry without re-picking files)
+  const [savedKycDocs, setSavedKycDocs] = useState({
+    email: initialDraft?.savedKycEmail || '',
+    aadhaarDocument: initialDraft?.savedAadhaarDocument || '',
+    panDocument: initialDraft?.savedPanDocument || '',
+    avatar: initialDraft?.savedAvatar || '',
+  });
 
   // Profile Picture State
   const [avatarFile, setAvatarFile] = useState(null);
@@ -71,13 +94,13 @@ const Register = () => {
   };
 
   // Merchant KYC: Numbers and Documents (Both Aadhaar & PAN are mandatory)
-  const [aadhaarNumber, setAadhaarNumber] = useState('');
+  const [aadhaarNumber, setAadhaarNumber] = useState(initialDraft?.aadhaarNumber || '');
   const [aadhaarFile, setAadhaarFile] = useState(null);
   const [aadhaarPreview, setAadhaarPreview] = useState(null);
   const [isDraggingAadhaar, setIsDraggingAadhaar] = useState(false);
   const aadhaarInputRef = useRef(null);
 
-  const [panNumber, setPanNumber] = useState('');
+  const [panNumber, setPanNumber] = useState(initialDraft?.panNumber || '');
   const [panFile, setPanFile] = useState(null);
   const [panPreview, setPanPreview] = useState(null);
   const [isDraggingPan, setIsDraggingPan] = useState(false);
@@ -85,10 +108,44 @@ const Register = () => {
 
   const [loading, setLoading] = useState(false);
 
-  const { register } = useAuth();
+  const { user, register } = useAuth();
   const { success, error, info } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
+
+  // Persist non-sensitive form draft to localStorage so accidental refreshes never wipe progress
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        REGISTER_DRAFT_KEY,
+        JSON.stringify({
+          role,
+          name,
+          email,
+          phone,
+          aadhaarNumber,
+          panNumber,
+          referralCode,
+          showReferralInput,
+          savedKycEmail: savedKycDocs.email,
+          savedAadhaarDocument: savedKycDocs.aadhaarDocument,
+          savedPanDocument: savedKycDocs.panDocument,
+          savedAvatar: savedKycDocs.avatar,
+        })
+      );
+    } catch {}
+  }, [role, name, email, phone, aadhaarNumber, panNumber, referralCode, showReferralInput, savedKycDocs]);
+
+  const unverifiedPendingSession =
+    (user && user.emailVerified === false && user.email
+      ? {
+          email: user.email,
+          role: user.role || 'customer',
+          name: user.name || '',
+          redirectTo: user.role === 'vendor' ? '/vendor/register' : '/profile',
+        }
+      : null) ||
+    (initialPendingOtp?.email ? initialPendingOtp : null);
 
   // Pick up ?ref= and ?role= query parameters (or route state) on mount/navigation
   useEffect(() => {
@@ -184,6 +241,12 @@ const Register = () => {
       return;
     }
 
+    const cleanInputEmail = email.trim().toLowerCase();
+    const canReuseSavedAadhaar =
+      Boolean(savedKycDocs.aadhaarDocument) && savedKycDocs.email === cleanInputEmail;
+    const canReuseSavedPan =
+      Boolean(savedKycDocs.panDocument) && savedKycDocs.email === cleanInputEmail;
+
     // Role-specific verification: Numbers and Documents ONLY for merchants
     if (role === 'vendor') {
       const cleanAadhaar = aadhaarNumber.replace(/\s/g, '');
@@ -192,7 +255,7 @@ const Register = () => {
         return;
       }
 
-      if (!aadhaarFile) {
+      if (!aadhaarFile && !canReuseSavedAadhaar) {
         error('Aadhaar Card document upload is mandatory for Merchant registration');
         return;
       }
@@ -203,7 +266,7 @@ const Register = () => {
         return;
       }
 
-      if (!panFile) {
+      if (!panFile && !canReuseSavedPan) {
         error('PAN Card document upload is mandatory for Merchant registration');
         return;
       }
@@ -218,7 +281,7 @@ const Register = () => {
     try {
       const formData = new FormData();
       formData.append('name', name.trim());
-      formData.append('email', email.trim().toLowerCase());
+      formData.append('email', cleanInputEmail);
       formData.append('phone', phone.trim());
       formData.append('password', password);
       formData.append('role', role);
@@ -226,14 +289,24 @@ const Register = () => {
       // Attach profile picture if uploaded
       if (avatarFile) {
         formData.append('avatar', avatarFile);
+      } else if (savedKycDocs.avatar && savedKycDocs.email === cleanInputEmail) {
+        formData.append('avatar', savedKycDocs.avatar);
       }
 
       // Only attach numbers & documents if role is vendor
       if (role === 'vendor') {
         formData.append('aadhaarNumber', aadhaarNumber.replace(/\s/g, ''));
-        formData.append('aadhaar', aadhaarFile);
+        if (aadhaarFile) {
+          formData.append('aadhaar', aadhaarFile);
+        } else if (canReuseSavedAadhaar) {
+          formData.append('aadhaarDocument', savedKycDocs.aadhaarDocument);
+        }
         formData.append('panNumber', panNumber.trim().toUpperCase());
-        formData.append('pan', panFile);
+        if (panFile) {
+          formData.append('pan', panFile);
+        } else if (canReuseSavedPan) {
+          formData.append('panDocument', savedKycDocs.panDocument);
+        }
       }
 
       if (referralCode.trim()) {
@@ -241,22 +314,44 @@ const Register = () => {
       }
 
       const registeredUser = await register(formData);
+      const targetRedirect = role === 'vendor' ? '/vendor/register' : '/profile';
+
+      setSavedKycDocs({
+        email: cleanInputEmail,
+        aadhaarDocument: registeredUser?.aadhaarDocument || savedKycDocs.aadhaarDocument || '',
+        panDocument: registeredUser?.panDocument || savedKycDocs.panDocument || '',
+        avatar: registeredUser?.avatar || savedKycDocs.avatar || '',
+      });
+
+      try {
+        localStorage.setItem(
+          PENDING_OTP_KEY,
+          JSON.stringify({
+            email: cleanInputEmail,
+            name: name.trim(),
+            role,
+            redirectTo: targetRedirect,
+          })
+        );
+      } catch {}
+
+      const otpRoute = `/verify-otp?email=${encodeURIComponent(cleanInputEmail)}&role=${encodeURIComponent(role)}`;
 
       if (role === 'vendor') {
-        success(`KYC documents submitted! Verification code sent to ${email}`);
-        navigate('/verify-otp', {
+        success(`KYC documents submitted! Verification code sent to ${cleanInputEmail}`);
+        navigate(otpRoute, {
           state: {
-            email: email.trim().toLowerCase(),
+            email: cleanInputEmail,
             name: name.trim(),
             role: 'vendor',
             redirectTo: '/vendor/register',
           },
         });
       } else {
-        success(`Account created! A 6-digit verification code has been dispatched to ${email}`);
-        navigate('/verify-otp', {
+        success(`Account created! A 6-digit verification code has been dispatched to ${cleanInputEmail}`);
+        navigate(otpRoute, {
           state: {
-            email: email.trim().toLowerCase(),
+            email: cleanInputEmail,
             name: name.trim(),
             role: 'customer',
             redirectTo: '/profile',
@@ -417,6 +512,36 @@ const Register = () => {
                   : 'Join as a customer to browse and purchase products'}
               </p>
             </div>
+
+            {/* Resume Pending OTP Banner (for unverified accounts or browser refresh during OTP) */}
+            {unverifiedPendingSession && (
+              <div className="p-3 sm:p-3.5 rounded-xl bg-blue-50 border border-blue-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="min-w-0">
+                  <p className="text-xs font-extrabold text-[#0c2a5e]">
+                    Email OTP Verification Pending
+                  </p>
+                  <p className="text-[11px] text-slate-600 truncate">
+                    Waiting for OTP confirmation on <strong className="text-slate-900">{unverifiedPendingSession.email}</strong>
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    navigate(
+                      `/verify-otp?email=${encodeURIComponent(unverifiedPendingSession.email)}&role=${encodeURIComponent(
+                        unverifiedPendingSession.role || role
+                      )}`,
+                      { state: unverifiedPendingSession }
+                    )
+                  }
+                  className="px-3 py-1.5 rounded-lg bg-[#0c2a5e] hover:bg-[#154699] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 flex-shrink-0 cursor-pointer shadow-xs"
+                >
+                  <KeyRound className="w-3.5 h-3.5" />
+                  <span>Enter OTP Code</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
 
             {/* Account Role Selector */}
             <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-xl border border-slate-200/80">
@@ -720,6 +845,12 @@ const Register = () => {
                       </div>
 
                       {/* Aadhaar File Upload */}
+                      {!aadhaarFile && savedKycDocs.aadhaarDocument && savedKycDocs.email === email.trim().toLowerCase() && (
+                        <div className="px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-between text-[11px] text-emerald-800">
+                          <span className="font-semibold">Aadhaar already uploaded on file</span>
+                          <span className="font-bold">Re-upload optional</span>
+                        </div>
+                      )}
                       {!aadhaarFile ? (
                         <div
                           onDragOver={(e) => {
@@ -836,6 +967,12 @@ const Register = () => {
                       </div>
 
                       {/* PAN File Upload */}
+                      {!panFile && savedKycDocs.panDocument && savedKycDocs.email === email.trim().toLowerCase() && (
+                        <div className="px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-between text-[11px] text-emerald-800">
+                          <span className="font-semibold">PAN already uploaded on file</span>
+                          <span className="font-bold">Re-upload optional</span>
+                        </div>
+                      )}
                       {!panFile ? (
                         <div
                           onDragOver={(e) => {

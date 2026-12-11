@@ -68,6 +68,18 @@ const VendorRegister = () => {
   const { success, error, info } = useToast();
   const navigate = useNavigate();
 
+  const PENDING_VENDOR_PAYMENT_KEY = 'pending_vendor_razorpay_verify';
+  const draftStorageKey = `vendor_onboarding_draft_${user?._id || 'guest'}`;
+
+  const readDraft = () => {
+    try {
+      const raw = localStorage.getItem(draftStorageKey);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  };
+
   // Status state from backend: 'pending_payment' | 'pending_admin_approval' | 'active' | 'rejected'
   const [enrollmentStatus, setEnrollmentStatus] = useState(null);
   const [enrollmentFee, setEnrollmentFee] = useState(999);
@@ -88,18 +100,6 @@ const VendorRegister = () => {
   // Simulated Razorpay Modal State for dev/test keys
   const [showSimulatedModal, setShowSimulatedModal] = useState(false);
   const [pendingPlanOrder, setPendingPlanOrder] = useState(null);
-
-  const PENDING_VENDOR_PAYMENT_KEY = 'pending_vendor_razorpay_verify';
-  const draftStorageKey = `vendor_onboarding_draft_${user?._id || 'guest'}`;
-
-  const readDraft = () => {
-    try {
-      const raw = localStorage.getItem(draftStorageKey);
-      return raw ? JSON.parse(raw) : null;
-    } catch {
-      return null;
-    }
-  };
 
   const [pendingVendorPayment, setPendingVendorPayment] = useState(() => {
     try {
@@ -311,12 +311,29 @@ const VendorRegister = () => {
 
   useEffect(() => {
     if (isAuthenticated) {
+      if (user && user.role === 'vendor' && user.emailVerified === false && user.email) {
+        try {
+          localStorage.setItem(
+            'sr_pending_otp',
+            JSON.stringify({
+              email: user.email,
+              role: 'vendor',
+              redirectTo: '/vendor/register',
+            })
+          );
+        } catch {}
+        navigate(`/verify-otp?email=${encodeURIComponent(user.email)}&role=vendor`, {
+          replace: true,
+          state: { email: user.email, role: 'vendor', redirectTo: '/vendor/register' },
+        });
+        return;
+      }
       fetchStatus();
     } else {
       fetchPlans();
       setPageLoading(false);
     }
-  }, [isAuthenticated]);
+  }, [isAuthenticated, user?.emailVerified]);
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;

@@ -66,12 +66,18 @@ exports.sendEmailOtp = async (req, res, next) => {
 
     otpStore.set(email.toLowerCase(), { otp, expiresAt, verified: false });
 
-    // In live DB mode, also save to User record if user already exists
+    // In live DB mode or mock mode, also save to User record if user already exists
     if (mongoose.connection.readyState === 1) {
       await User.findOneAndUpdate(
         { email: email.toLowerCase() },
         { emailOtp: otp, emailOtpExpires: new Date(expiresAt) }
       );
+    } else {
+      const mockU = mockUsers.find((u) => u.email.toLowerCase() === email.toLowerCase());
+      if (mockU) {
+        mockU.emailOtp = otp;
+        mockU.emailOtpExpires = expiresAt;
+      }
     }
 
     console.log(`[Amezon Auth] OTP for ${email}: ${otp}`);
@@ -154,23 +160,15 @@ exports.verifyEmailOtp = async (req, res, next) => {
         user.emailOtp = null;
         user.emailOtpExpires = null;
         await user.save();
-        verifiedUser = {
-          _id: user._id,
-          name: user.name,
-          email: user.email,
-          role: user.role,
-          phone: user.phone,
-          avatar: user.avatar,
-          referralCode: user.referralCode,
-          walletBalance: user.walletBalance,
-          store: user.store,
-          emailVerified: true,
-        };
+        verifiedUser = user;
       }
     } else {
       const mockU = mockUsers.find((u) => u.email.toLowerCase() === email.toLowerCase());
-      if (mockU && isValidMemory) {
+      if (mockU && (isValidMemory || (mockU.emailOtp === otp.trim() && mockU.emailOtpExpires > Date.now()))) {
+        isValidDb = true;
         mockU.emailVerified = true;
+        mockU.emailOtp = null;
+        mockU.emailOtpExpires = null;
         verifiedUser = mockU;
       }
     }
@@ -184,6 +182,12 @@ exports.verifyEmailOtp = async (req, res, next) => {
 
     if (record) {
       record.verified = true;
+    }
+
+    if (verifiedUser) {
+      return sendTokenResponse(verifiedUser, 200, res, {
+        message: 'Email address verified successfully!',
+      });
     }
 
     res.status(200).json({
@@ -242,8 +246,56 @@ exports.register = async (req, res, next) => {
       panNumber,
     } = req.body;
 
-    if (!email) {
-      return res.status(400).json({ success: false, message: 'Email address is required' });
+    if (!email || !String(email).includes('@')) {
+      return res.status(400).json({ success: false, message: 'Valid email address is required' });
+    }
+
+    const cleanEmail = String(email).trim().toLowerCase();
+    const isLiveDb = mongoose.connection.readyState === 1;
+
+    const isAccountBlockedFromReregister = (userRec, storeRec) => {
+      if (!userRec) return false;
+      if (userRec.emailVerified === true) return true;
+      if (
+        storeRec &&
+        (storeRec.status === 'active' ||
+          storeRec.status === 'pending_admin_approval' ||
+          Number(storeRec.enrollmentFeePaid || 0) > 0 ||
+          Boolean(storeRec.feePaidAt))
+      ) {
+        return true;
+      }
+      return false;
+    };
+
+    // Check existing account BEFORE KYC file checks / S3 uploads:
+    // - Verified or paid/active accounts cannot re-register.
+    // - Unverified accounts (OTP not yet completed) are allowed to resume/update and receive a fresh OTP.
+    let existingUser = null;
+    let existingStore = null;
+
+    if (isLiveDb) {
+      existingUser = await User.findOne({ email: cleanEmail });
+      if (existingUser?.store) {
+        existingStore = await Store.findById(existingUser.store);
+      }
+      if (isAccountBlockedFromReregister(existingUser, existingStore)) {
+        return res.status(400).json({
+          success: false,
+          message: 'An account with this email already exists. Please sign in instead.',
+        });
+      }
+    } else {
+      existingUser = mockUsers.find((u) => u.email.toLowerCase() === cleanEmail) || null;
+      if (existingUser?.store) {
+        existingStore = mockStores.find((s) => s._id === existingUser.store) || null;
+      }
+      if (isAccountBlockedFromReregister(existingUser, existingStore)) {
+        return res.status(400).json({
+          success: false,
+          message: 'An account with this email already exists. Please sign in instead.',
+        });
+      }
     }
 
     // Clean numbers
@@ -255,6 +307,9 @@ exports.register = async (req, res, next) => {
     const panFile = req.files?.pan?.[0] || null;
     const genericDocFile = req.files?.document?.[0] || req.file || null;
     const avatarFile = req.files?.avatar?.[0] || req.files?.profilePic?.[0] || null;
+
+    const priorAadhaarDoc = existingUser?.aadhaarDocument || '';
+    const priorPanDoc = existingUser?.panDocument || '';
 
     // Document Validation: Only Merchants require KYC documents and numbers!
     if (role === 'vendor') {
@@ -270,13 +325,13 @@ exports.register = async (req, res, next) => {
           message: 'Please enter a valid 10-character PAN Number (e.g. ABCDE1234F).',
         });
       }
-      if (!aadhaarFile && !req.body.aadhaarDocument) {
+      if (!aadhaarFile && !req.body.aadhaarDocument && !priorAadhaarDoc) {
         return res.status(400).json({
           success: false,
           message: 'Aadhaar Card document upload is mandatory for Merchant / Seller registration.',
         });
       }
-      if (!panFile && !req.body.panDocument) {
+      if (!panFile && !req.body.panDocument && !priorPanDoc) {
         return res.status(400).json({
           success: false,
           message: 'PAN Card document upload is mandatory for Merchant / Seller registration.',
@@ -284,13 +339,13 @@ exports.register = async (req, res, next) => {
       }
     }
 
-    let aadhaarDocument = req.body.aadhaarDocument || '';
-    let aadhaarPublicId = req.body.aadhaarPublicId || '';
-    let panDocument = req.body.panDocument || '';
-    let panPublicId = req.body.panPublicId || '';
-    let documentUrl = req.body.documentUrl || '';
-    let documentPublicId = req.body.documentPublicId || '';
-    let avatarUrl = req.body.avatar || '';
+    let aadhaarDocument = req.body.aadhaarDocument || priorAadhaarDoc || '';
+    let aadhaarPublicId = req.body.aadhaarPublicId || existingUser?.aadhaarPublicId || '';
+    let panDocument = req.body.panDocument || priorPanDoc || '';
+    let panPublicId = req.body.panPublicId || existingUser?.panPublicId || '';
+    let documentUrl = req.body.documentUrl || existingUser?.documentUrl || '';
+    let documentPublicId = req.body.documentPublicId || existingUser?.documentPublicId || '';
+    let avatarUrl = req.body.avatar || existingUser?.avatar || '';
 
     // Upload Profile Picture / Avatar if provided during registration
     if (avatarFile) {
@@ -381,18 +436,13 @@ exports.register = async (req, res, next) => {
         : `CUST-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
 
     // Check if email was OTP-verified
-    const otpRecord = otpStore.get(email.toLowerCase());
+    const otpRecord = otpStore.get(cleanEmail);
     const isEmailVerified = otpRecord?.verified === true;
 
     // Check in-memory mock fallback
-    if (mongoose.connection.readyState !== 1) {
-      const exists = mockUsers.find((u) => u.email.toLowerCase() === email.toLowerCase());
-      if (exists) {
-        return res.status(400).json({ success: false, message: 'An account with this email already exists' });
-      }
-
+    if (!isLiveDb) {
       // Check referral code
-      let referredBy = null;
+      let referredBy = existingUser?.referredBy || null;
       if (referralCode && referralCode.trim()) {
         const referrer = mockUsers.find(
           (u) => u.referralCode && u.referralCode.toUpperCase() === referralCode.trim().toUpperCase()
@@ -400,6 +450,93 @@ exports.register = async (req, res, next) => {
         if (referrer) {
           referredBy = referrer._id;
         }
+      }
+
+      if (existingUser) {
+        existingUser.name = name || existingUser.name;
+        existingUser.role = role;
+        existingUser.phone = phone || '';
+        existingUser.referredBy = referredBy;
+        existingUser.emailVerified = false;
+        existingUser.avatar = avatarUrl || existingUser.avatar || '';
+        existingUser.aadhaarNumber = cleanAadhaarNumber;
+        existingUser.aadhaarDocument = aadhaarDocument;
+        existingUser.aadhaarPublicId = aadhaarPublicId;
+        existingUser.panNumber = cleanPanNumber;
+        existingUser.panDocument = panDocument;
+        existingUser.panPublicId = panPublicId;
+        existingUser.documentUrl = documentUrl;
+        existingUser.documentPublicId = documentPublicId;
+        existingUser.documentType = role === 'vendor' ? 'Aadhaar + PAN' : '';
+        if (!existingUser.referralCode || (role === 'vendor' && existingUser.referralCode.startsWith('CUST-'))) {
+          existingUser.referralCode = myReferralCode;
+        }
+
+        if (role === 'vendor') {
+          if (existingStore) {
+            existingStore.storeName = req.body.storeName || existingStore.storeName || `${existingUser.name}'s Official Store`;
+            existingStore.phone = phone || existingStore.phone || '';
+            existingStore.documents = {
+              aadhaarNumber: cleanAadhaarNumber,
+              aadhaarDocument,
+              panNumber: cleanPanNumber,
+              panDocument,
+            };
+            existingStore.referralCodeUsed = referralCode ? referralCode.trim().toUpperCase() : existingStore.referralCodeUsed || '';
+            existingStore.status = 'pending_payment';
+            existingStore.enrollmentFeePaid = 0;
+          } else {
+            const newStore = {
+              _id: `store_${Date.now()}`,
+              vendor: existingUser._id,
+              storeName: req.body.storeName || `${existingUser.name}'s Official Store`,
+              category: 'General',
+              description: 'Official verified merchant on SR Marketplace',
+              phone: phone || '',
+              email: cleanEmail,
+              documents: {
+                aadhaarNumber: cleanAadhaarNumber,
+                aadhaarDocument,
+                panNumber: cleanPanNumber,
+                panDocument,
+              },
+              referralCodeUsed: referralCode ? referralCode.trim().toUpperCase() : '',
+              status: 'pending_payment',
+              enrollmentFeePaid: 0,
+              createdAt: new Date(),
+            };
+            mockStores.unshift(newStore);
+            existingUser.store = newStore._id;
+          }
+        } else if (existingStore && existingStore.status === 'pending_payment' && !existingStore.enrollmentFeePaid) {
+          const storeIdx = mockStores.findIndex((s) => s._id === existingStore._id);
+          if (storeIdx !== -1) mockStores.splice(storeIdx, 1);
+          existingUser.store = null;
+        }
+
+        const registrationOtp = Math.floor(100000 + Math.random() * 900000).toString();
+        const expiresAt = Date.now() + 10 * 60 * 1000;
+        otpStore.set(cleanEmail, { otp: registrationOtp, expiresAt, verified: false });
+        existingUser.emailOtp = registrationOtp;
+        existingUser.emailOtpExpires = expiresAt;
+
+        sendEmail({
+          to: cleanEmail,
+          subject: `Your SR Marketplace Verification Code: ${registrationOtp}`,
+          text: `Your 6-digit verification code is: ${registrationOtp}. It expires in 10 minutes.`,
+          html: getOtpEmailTemplate(registrationOtp, cleanEmail),
+        }).catch((mailErr) => {
+          console.warn(`[Amezon Auth Note] Email dispatch: ${mailErr.message}`);
+        });
+
+        console.log(`\n======================================================`);
+        console.log(`[Amezon Auth] Resumed Unverified OTP for ${role} ${cleanEmail}: ${registrationOtp}`);
+        console.log(`======================================================\n`);
+
+        return sendTokenResponse(existingUser, 200, res, {
+          otpSent: true,
+          resumedUnverified: true,
+        });
       }
 
       let newStore = null;
@@ -411,7 +548,7 @@ exports.register = async (req, res, next) => {
           category: 'General',
           description: 'Official verified merchant on SR Marketplace',
           phone: phone || '',
-          email: email.toLowerCase(),
+          email: cleanEmail,
           documents: {
             aadhaarNumber: cleanAadhaarNumber,
             aadhaarDocument,
@@ -429,7 +566,7 @@ exports.register = async (req, res, next) => {
       const newUser = {
         _id: `user_${Date.now()}`,
         name,
-        email: email.toLowerCase(),
+        email: cleanEmail,
         role,
         phone: phone || '',
         referralCode: myReferralCode,
@@ -452,7 +589,9 @@ exports.register = async (req, res, next) => {
 
       let registrationOtp = Math.floor(100000 + Math.random() * 900000).toString();
       const expiresAt = Date.now() + 10 * 60 * 1000;
-      otpStore.set(email.toLowerCase(), { otp: registrationOtp, expiresAt, verified: false });
+      otpStore.set(cleanEmail, { otp: registrationOtp, expiresAt, verified: false });
+      newUser.emailOtp = registrationOtp;
+      newUser.emailOtpExpires = expiresAt;
 
       sendEmail({
         to: email.toLowerCase(),
@@ -534,12 +673,7 @@ exports.register = async (req, res, next) => {
     }
 
     // Live MongoDB Branch
-    const userExists = await User.findOne({ email: email.toLowerCase() });
-    if (userExists) {
-      return res.status(400).json({ success: false, message: 'An account with this email already exists' });
-    }
-
-    let referredBy = null;
+    let referredBy = existingUser?.referredBy || null;
     if (referralCode && referralCode.trim()) {
       const referrer = await User.findOne({
         referralCode: referralCode.trim().toUpperCase(),
@@ -549,9 +683,101 @@ exports.register = async (req, res, next) => {
       }
     }
 
+    if (existingUser) {
+      existingUser.name = name || existingUser.name;
+      if (password) {
+        existingUser.password = password; // hashed via pre('save')
+      }
+      existingUser.role = role;
+      existingUser.phone = phone || '';
+      existingUser.referredBy = referredBy;
+      existingUser.emailVerified = false;
+      existingUser.avatar = avatarUrl || existingUser.avatar || '';
+      existingUser.aadhaarNumber = cleanAadhaarNumber;
+      existingUser.aadhaarDocument = aadhaarDocument;
+      existingUser.aadhaarPublicId = aadhaarPublicId;
+      existingUser.panNumber = cleanPanNumber;
+      existingUser.panDocument = panDocument;
+      existingUser.panPublicId = panPublicId;
+      existingUser.documentUrl = documentUrl;
+      existingUser.documentPublicId = documentPublicId;
+      existingUser.documentType = role === 'vendor' ? 'Aadhaar + PAN' : '';
+      if (!existingUser.referralCode || (role === 'vendor' && existingUser.referralCode.startsWith('CUST-'))) {
+        existingUser.referralCode = myReferralCode;
+      }
+
+      if (role === 'vendor') {
+        if (existingStore) {
+          existingStore.storeName = req.body.storeName || existingStore.storeName || `${existingUser.name}'s Official Store`;
+          existingStore.phone = existingUser.phone || '';
+          existingStore.email = cleanEmail;
+          existingStore.documents = {
+            aadhaarNumber: cleanAadhaarNumber,
+            aadhaarDocument,
+            panNumber: cleanPanNumber,
+            panDocument,
+          };
+          if (referralCode && referralCode.trim()) {
+            existingStore.referralCodeUsed = referralCode.trim().toUpperCase();
+          }
+          existingStore.status = 'pending_payment';
+          existingStore.enrollmentFeePaid = 0;
+          await existingStore.save();
+        } else {
+          const store = await Store.create({
+            vendor: existingUser._id,
+            storeName: req.body.storeName || `${existingUser.name}'s Official Store`,
+            category: 'General',
+            description: 'Official verified merchant on SR Marketplace',
+            phone: existingUser.phone || '',
+            email: cleanEmail,
+            documents: {
+              aadhaarNumber: cleanAadhaarNumber,
+              aadhaarDocument,
+              panNumber: cleanPanNumber,
+              panDocument,
+            },
+            referralCodeUsed: referralCode ? referralCode.trim().toUpperCase() : '',
+            status: 'pending_payment',
+            enrollmentFeePaid: 0,
+          });
+          existingUser.store = store._id;
+        }
+      } else if (existingStore && existingStore.status === 'pending_payment' && !existingStore.enrollmentFeePaid) {
+        await Store.findByIdAndDelete(existingStore._id);
+        existingUser.store = null;
+      }
+
+      const registrationOtp = Math.floor(100000 + Math.random() * 900000).toString();
+      const expiresAt = Date.now() + 10 * 60 * 1000;
+      otpStore.set(cleanEmail, { otp: registrationOtp, expiresAt, verified: false });
+
+      existingUser.emailOtp = registrationOtp;
+      existingUser.emailOtpExpires = new Date(expiresAt);
+      await existingUser.save();
+
+      sendEmail({
+        to: cleanEmail,
+        subject: `Your SR Marketplace Verification Code: ${registrationOtp}`,
+        text: `Your 6-digit verification code is: ${registrationOtp}. It expires in 10 minutes.`,
+        html: getOtpEmailTemplate(registrationOtp, cleanEmail),
+      }).catch((mailErr) => {
+        console.warn(`[Amezon Auth Note] Email dispatch: ${mailErr.message}`);
+      });
+
+      console.log(`\n======================================================`);
+      console.log(`[Amezon Auth] Resumed Unverified OTP for ${role} ${cleanEmail}: ${registrationOtp}`);
+      console.log(`======================================================\n`);
+
+      return sendTokenResponse(existingUser, 200, res, {
+        otpSent: true,
+        resumedUnverified: true,
+      });
+    }
+
     const user = await User.create({
       name,
-      email: email.toLowerCase(),
+      email: cleanEmail,
       password,
       role,
       phone: phone || '',

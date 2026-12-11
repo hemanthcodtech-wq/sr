@@ -84,13 +84,21 @@ export const AuthProvider = ({ children }) => {
   const logout = () => {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
+    try {
+      localStorage.removeItem('sr_register_draft');
+      localStorage.removeItem('sr_pending_otp');
+    } catch {}
     setUser(null);
     setToken(null);
   };
 
-  const updateUserData = (updatedUser) => {
+  const updateUserData = (updatedUser, authToken = null) => {
     setUser(updatedUser);
     localStorage.setItem('user', JSON.stringify(updatedUser));
+    if (authToken) {
+      setToken(authToken);
+      localStorage.setItem('token', authToken);
+    }
   };
 
   const value = {

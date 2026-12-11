@@ -18,19 +18,40 @@ import { useToast } from '../context/ToastContext';
 import Logo from '../components/Logo';
 import api from '../services/api';
 
+const PENDING_OTP_KEY = 'sr_pending_otp';
+const REGISTER_DRAFT_KEY = 'sr_register_draft';
+
+const readPendingOtpState = () => {
+  try {
+    const raw = localStorage.getItem(PENDING_OTP_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+};
+
 const VerifyOtp = () => {
   const { user, updateUserData } = useAuth();
   const { success, error, info } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
 
-  // Pick up email from location.state or current logged-in user or query params
+  // Pick up email, role & redirect target from location.state, query params, localStorage pending OTP, or logged-in user
   const queryParams = new URLSearchParams(location.search);
+  const storedPending = readPendingOtpState();
   const initialEmail =
     location.state?.email ||
-    user?.email ||
     queryParams.get('email') ||
+    storedPending?.email ||
+    user?.email ||
     '';
+
+  const resolvedRole =
+    location.state?.role ||
+    queryParams.get('role') ||
+    storedPending?.role ||
+    user?.role ||
+    'customer';
 
   const [email, setEmail] = useState(initialEmail);
   const [digits, setDigits] = useState(['', '', '', '', '', '']);
@@ -39,7 +60,25 @@ const VerifyOtp = () => {
   const [countdown, setCountdown] = useState(60);
 
   const inputRefs = useRef([]);
-  const redirectTo = location.state?.redirectTo || (user?.role === 'vendor' ? '/vendor/register' : '/');
+  const redirectTo =
+    location.state?.redirectTo ||
+    storedPending?.redirectTo ||
+    (resolvedRole === 'vendor' ? '/vendor/register' : '/profile');
+
+  // Persist pending OTP metadata so refreshing browser keeps email, vendor step progress, and target redirect
+  useEffect(() => {
+    if (!email) return;
+    try {
+      localStorage.setItem(
+        PENDING_OTP_KEY,
+        JSON.stringify({
+          email: email.trim().toLowerCase(),
+          role: resolvedRole,
+          redirectTo,
+        })
+      );
+    } catch {}
+  }, [email, resolvedRole, redirectTo]);
 
   // Countdown timer for resending OTP
   useEffect(() => {
@@ -128,12 +167,17 @@ const VerifyOtp = () => {
         success(isVendor ? 'Email verified successfully! Preparing your store setup...' : 'Email verified successfully! Welcome to your customer account.');
 
         if (res.data.user) {
-          updateUserData(res.data.user);
+          updateUserData(res.data.user, res.data.token || null);
         } else if (user) {
-          updateUserData({ ...user, emailVerified: true });
+          updateUserData({ ...user, emailVerified: true }, res.data.token || null);
         }
 
-        const targetRoute = isVendor ? '/vendor/register' : (location.state?.redirectTo || '/profile');
+        try {
+          localStorage.removeItem(PENDING_OTP_KEY);
+          localStorage.removeItem(REGISTER_DRAFT_KEY);
+        } catch {}
+
+        const targetRoute = isVendor ? '/vendor/register' : (redirectTo || '/profile');
 
         setTimeout(() => {
           navigate(targetRoute, { replace: true });
@@ -172,7 +216,7 @@ const VerifyOtp = () => {
     }
   };
 
-  const userRole = location.state?.role || user?.role || 'customer';
+  const userRole = resolvedRole;
   const isVendor = userRole === 'vendor';
 
   return (
@@ -285,12 +329,12 @@ const VerifyOtp = () => {
               {loading ? (
                 <>
                   <RefreshCw className="w-4 h-4 animate-spin" />
-                  <span>Verifying Code &amp; Opening Store Setup...</span>
+                  <span>{isVendor ? 'Verifying Code & Opening Store Setup...' : 'Verifying Code...'}</span>
                 </>
               ) : (
                 <>
                   <CheckCircle2 className="w-4 h-4" />
-                  <span>Verify Code &amp; Proceed to Store Setup</span>
+                  <span>{isVendor ? 'Verify Code & Proceed to Store Setup' : 'Verify Code & Continue'}</span>
                   <ArrowRight className="w-4 h-4 ml-1" />
                 </>
               )}
@@ -326,11 +370,11 @@ const VerifyOtp = () => {
         {/* Back Link */}
         <div className="text-center">
           <Link
-            to="/register"
+            to={`/register?role=${encodeURIComponent(userRole)}`}
             className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-[#0c2a5e] transition"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Back to Registration</span>
+            <span>Back to Registration (Edit Details)</span>
           </Link>
         </div>
       </div>

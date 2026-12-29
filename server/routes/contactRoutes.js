@@ -2,9 +2,10 @@ const express = require('express');
 const router = express.Router();
 const { sendEmail, getContactConfirmationEmailTemplate } = require('../utils/sendEmail');
 const { getPublicSiteSettings } = require('../controllers/adminController');
+const { cacheResponse } = require('../utils/responseCache');
 
 // Public dynamic business settings (used by Footer, Contact, About)
-router.get('/site-settings', getPublicSiteSettings);
+router.get('/site-settings', cacheResponse('settings', 120000, 'public, max-age=120, stale-while-revalidate=300'), getPublicSiteSettings);
 
 // In-memory inquiry store for logging/auditing
 const contactInquiries = [];

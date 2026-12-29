@@ -6,6 +6,9 @@ const {
   ListObjectsV2Command,
 } = require('@aws-sdk/client-s3');
 const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
+const { NodeHttpHandler } = require('@smithy/node-http-handler');
+const http = require('http');
+const https = require('https');
 const path = require('path');
 
 const REGION = process.env.AWS_REGION || 'ap-south-1';
@@ -13,6 +16,12 @@ const BUCKET = process.env.AWS_S3_BUCKET || '';
 
 const s3Config = {
   region: REGION,
+  requestHandler: new NodeHttpHandler({
+    connectionTimeout: 5000,
+    socketTimeout: 15000,
+    httpAgent: new http.Agent({ keepAlive: true, maxSockets: 128 }),
+    httpsAgent: new https.Agent({ keepAlive: true, maxSockets: 128 }),
+  }),
 };
 
 if (process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY) {

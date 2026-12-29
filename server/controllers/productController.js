@@ -5,6 +5,20 @@ const { uploadToS3 } = require('../config/s3');
 const { mockProducts, mockStores } = require('../config/mockStore');
 const { scrapeProductUrl, getSourcingTemplates } = require('../utils/urlScraper');
 
+// Cache admin user IDs for 5 minutes to avoid querying User collection on every vendorType='vendor' request
+let cachedAdminIds = null;
+let cachedAdminIdsExpires = 0;
+const getCachedAdminIds = async () => {
+  const now = Date.now();
+  if (cachedAdminIds && now < cachedAdminIdsExpires) {
+    return cachedAdminIds;
+  }
+  const adminUsers = await mongoose.model('User').find({ role: 'admin' }).select('_id').lean();
+  cachedAdminIds = adminUsers.map((a) => a._id);
+  cachedAdminIdsExpires = now + 5 * 60 * 1000;
+  return cachedAdminIds;
+};
+
 // @desc    Extract product details from external link (Amazon, Flipkart, Meesho, DeoDap)
 // @route   POST /api/products/scrape-preview
 // @access  Private (Admin / Vendor)
@@ -127,8 +141,7 @@ exports.getProducts = async (req, res, next) => {
     // 'vendor': products uploaded by independent vendors (non-admin)
     // 'dropship' or 'admin': products managed directly by admin (e.g. DeoDap dropship catalog)
     if (vendorType === 'vendor') {
-      const adminUsers = await mongoose.model('User').find({ role: 'admin' }).select('_id');
-      const adminIds = adminUsers.map((a) => a._id);
+      const adminIds = await getCachedAdminIds();
       query.vendor = { $nin: adminIds };
       query.sourcePlatform = { $ne: 'deodap' };
     } else if (vendorType === 'dropship') {
@@ -142,15 +155,19 @@ exports.getProducts = async (req, res, next) => {
     else if (sort === 'stock-asc') sortOption = { stock: 1, _id: 1 };
     else if (sort === 'stock-desc') sortOption = { stock: -1, _id: -1 };
 
-    const skip = (Number(page) - 1) * Number(limit);
+    const safePage = Math.max(Number(page) || 1, 1);
+    const safeLimit = Math.min(Math.max(Number(limit) || 20, 1), 100);
+    const skip = (safePage - 1) * safeLimit;
 
     const [products, total] = await Promise.all([
       Product.find(query)
+        .select('-csvData -seoDescription')
         .populate('store', 'storeName slug logo rating numReviews')
-        .populate('vendor', 'name email role')
+        .populate('vendor', 'name role')
         .sort(sortOption)
         .skip(skip)
-        .limit(Number(limit)),
+        .limit(safeLimit)
+        .lean(),
       Product.countDocuments(query),
     ]);
 
@@ -158,8 +175,8 @@ exports.getProducts = async (req, res, next) => {
       success: true,
       count: products.length,
       total,
-      pages: Math.ceil(total / Number(limit)),
-      currentPage: Number(page),
+      pages: Math.ceil(total / safeLimit),
+      currentPage: safePage,
       products,
     });
   } catch (err) {
@@ -181,8 +198,10 @@ exports.getProductById = async (req, res, next) => {
     }
 
     const product = await Product.findById(req.params.id)
+      .select('-csvData')
       .populate('store', 'storeName slug logo banner description phone email rating numReviews')
-      .populate('vendor', 'name email');
+      .populate('vendor', 'name email')
+      .lean();
 
     if (!product) {
       return res.status(404).json({ success: false, message: 'Product not found' });
@@ -211,8 +230,10 @@ exports.getVendorProducts = async (req, res, next) => {
     }
 
     const products = await Product.find({ vendor: req.user._id })
+      .select('-csvData')
       .populate('store', 'storeName')
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .lean();
 
     res.status(200).json({
       success: true,

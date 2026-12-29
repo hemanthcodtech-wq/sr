@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const upload = require('../middleware/upload');
 const { protect, authorize } = require('../middleware/auth');
+const { cacheResponse } = require('../utils/responseCache');
 const {
   getActiveBanners,
   getStoreBanners,
@@ -18,8 +19,8 @@ const {
 } = require('../controllers/bannerController');
 
 // Public routes to fetch active banners for homepage and individual vendor stores
-router.get('/', getActiveBanners);
-router.get('/store/:storeIdOrSlug', getStoreBanners);
+router.get('/', cacheResponse('banners', 60000, 'public, max-age=60, stale-while-revalidate=120'), getActiveBanners);
+router.get('/store/:storeIdOrSlug', cacheResponse('banners', 45000, 'public, max-age=45, stale-while-revalidate=90'), getStoreBanners);
 
 // Vendor-only store carousel management routes
 router.get('/vendor/mine', protect, authorize('vendor', 'admin'), getVendorBanners);

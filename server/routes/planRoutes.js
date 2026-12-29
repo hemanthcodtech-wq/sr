@@ -9,8 +9,9 @@ const {
   deletePlan,
 } = require('../controllers/planController');
 const { protect, authorize } = require('../middleware/auth');
+const { cacheResponse } = require('../utils/responseCache');
 
-router.get('/', getPlans);
+router.get('/', cacheResponse('plans', 60000, 'public, max-age=60, stale-while-revalidate=120'), getPlans);
 router.get('/admin', protect, authorize('admin'), getAllPlansAdmin);
 router.post('/admin', protect, authorize('admin'), createPlan);
 router.put('/admin/:id', protect, authorize('admin'), updatePlan);

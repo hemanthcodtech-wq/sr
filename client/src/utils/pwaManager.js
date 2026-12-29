@@ -86,9 +86,12 @@ export const initPwaSupport = () => {
   initialized = true;
 
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch((err) => {
-      console.warn('SW registration note:', err?.message);
-    });
+    navigator.serviceWorker
+      .register('/sw.js', { scope: '/', updateViaCache: 'none' })
+      .then((reg) => reg?.update?.().catch(() => {}))
+      .catch((err) => {
+        console.warn('SW registration note:', err?.message);
+      });
   }
 
   window.addEventListener('beforeinstallprompt', (e) => {

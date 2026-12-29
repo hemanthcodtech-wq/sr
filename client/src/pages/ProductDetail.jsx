@@ -27,6 +27,7 @@ import {
   Quote,
 } from 'lucide-react';
 import { getStorePath } from '../utils/storeSlug';
+import useApiQuery from '../hooks/useApiQuery';
 import api from '../services/api';
 import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
@@ -40,10 +41,26 @@ const ProductDetail = () => {
   const { addToCart, toggleWishlist, isInWishlist } = useCart();
   const { info, success } = useToast();
 
-  const [product, setProduct] = useState(null);
-  const [loading, setLoading] = useState(true);
   const [selectedImage, setSelectedImage] = useState(0);
   const [quantity, setQuantity] = useState(1);
+
+  const {
+    data: productPayload,
+    loading,
+    mutate: mutateProductCache,
+  } = useApiQuery(id ? `/products/${id}` : '', {
+    enabled: Boolean(id),
+    staleTime: 45000,
+    keepPreviousData: false,
+  });
+
+  const product = productPayload?.product || null;
+
+  useEffect(() => {
+    setSelectedImage(0);
+    setQuantity(1);
+    setActiveReviewIndex(0);
+  }, [id]);
   const [pincode, setPincode] = useState('');
   const [pincodeChecked, setPincodeChecked] = useState(false);
   const [pincodeMsg, setPincodeMsg] = useState('');
@@ -72,23 +89,6 @@ const ProductDetail = () => {
       sessionStorage.setItem('amezon_ref_vendor_' + id, refVendor);
     }
   }, [refVendor, id]);
-
-  useEffect(() => {
-    const fetchProduct = async () => {
-      try {
-        const res = await api.get(`/products/${id}`);
-        if (res.data && res.data.success) {
-          setProduct(res.data.product);
-        }
-      } catch (err) {
-        console.error('Error fetching product:', err);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchProduct();
-  }, [id]);
 
   // Dynamic Product SEO & JSON-LD Structured Data
   useEffect(() => {
@@ -261,13 +261,19 @@ const ProductDetail = () => {
         setNewRating(5);
         setNewName('');
         setNewCity('');
-        // Update local product state with new review
-        setProduct((prev) => ({
-          ...prev,
-          reviews: res.data.reviews || [res.data.review, ...(prev.reviews || [])],
-          rating: res.data.rating || prev.rating,
-          numReviews: res.data.numReviews || (prev.numReviews || 0) + 1,
-        }));
+        // Update cached product state immediately with new review
+        mutateProductCache((prevPayload) => {
+          if (!prevPayload?.product) return prevPayload;
+          return {
+            ...prevPayload,
+            product: {
+              ...prevPayload.product,
+              reviews: res.data.reviews || [res.data.review, ...(prevPayload.product.reviews || [])],
+              rating: res.data.rating || prevPayload.product.rating,
+              numReviews: res.data.numReviews || (prevPayload.product.numReviews || 0) + 1,
+            },
+          };
+        });
       }
     } catch (err) {
       console.error(err);

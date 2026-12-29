@@ -24,6 +24,7 @@ import HeroCarousel from '../components/HeroCarousel';
 import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
 import api from '../services/api';
+import useApiQuery from '../hooks/useApiQuery';
 import { getS3ViewUrl } from '../utils/s3File';
 import { getStorePath } from '../utils/storeSlug';
 
@@ -42,14 +43,56 @@ const Home = () => {
   const { addToCart } = useCart();
   const { showToast } = useToast();
 
-  const [products, setProducts] = useState([]);
-  const [totalProducts, setTotalProducts] = useState(0);
-  const [stores, setStores] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [activeCatalogTab, setActiveCatalogTab] = useState('All');
   const [testimonialIndex, setTestimonialIndex] = useState(0);
   const storesContainerRef = useRef(null);
   const [isStorePaused, setIsStorePaused] = useState(false);
+
+  // Parallel SWR-cached queries for instant return navigation & zero waterfall
+  const { data: productsPayload, loading: productsLoading } = useApiQuery('/products?limit=50', {
+    staleTime: 45000,
+  });
+  const { data: storesPayload } = useApiQuery('/vendors/public-stores', {
+    staleTime: 60000,
+  });
+
+  const products = useMemo(() => {
+    const rawList = productsPayload?.products;
+    if (!Array.isArray(rawList)) return [];
+    return rawList.map((p) => {
+      const basePrice = Number(p.price || 0);
+      const rawDiscount = Number(p.discountPrice || 0);
+      const hasDiscount = rawDiscount > 0 && rawDiscount < basePrice;
+      const sellingPrice = hasDiscount ? rawDiscount : basePrice;
+      const discountPercent = hasDiscount
+        ? Math.round(((basePrice - rawDiscount) / basePrice) * 100)
+        : 0;
+
+      return {
+        _id: p._id,
+        title: p.title,
+        description: p.description || '',
+        vendorName: p.store?.storeName || p.vendor?.name || '',
+        price: basePrice,
+        discountPrice: sellingPrice,
+        hasDiscount,
+        discountPercent,
+        category: p.category || '',
+        tags: Array.isArray(p.tags) ? p.tags : [],
+        isFeatured: Boolean(p.isFeatured),
+        stock: Number(p.stock ?? 0),
+        rating: Number(p.rating || 0),
+        reviews: Number(p.numReviews || p.reviews?.length || 0),
+        rawReviews: Array.isArray(p.reviews) ? p.reviews : [],
+        image: p.images?.[0] || '/logo.png',
+        createdAt: p.createdAt,
+      };
+    });
+  }, [productsPayload]);
+
+  const totalProducts = Number(productsPayload?.total ?? products.length);
+  const stores = useMemo(() => storesPayload?.stores || [], [storesPayload]);
+  const loading = productsLoading && products.length === 0;
 
   // Extract real customer reviews from database products
   const dbReviews = useMemo(() => {
@@ -82,67 +125,6 @@ const Home = () => {
     }, 5000);
     return () => clearInterval(interval);
   }, [dbReviews.length]);
-
-  // Fetch only REAL products and stores directly from the MongoDB database
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        setLoading(true);
-
-        // 1. Fetch real products from database
-        const prodRes = await api.get('/products?limit=50');
-        if (prodRes.data?.success && Array.isArray(prodRes.data.products)) {
-          const mapped = prodRes.data.products.map((p) => {
-            const basePrice = Number(p.price || 0);
-            const rawDiscount = Number(p.discountPrice || 0);
-            const hasDiscount = rawDiscount > 0 && rawDiscount < basePrice;
-            const sellingPrice = hasDiscount ? rawDiscount : basePrice;
-            const discountPercent = hasDiscount
-              ? Math.round(((basePrice - rawDiscount) / basePrice) * 100)
-              : 0;
-
-            return {
-              _id: p._id,
-              title: p.title,
-              description: p.description || '',
-              vendorName: p.store?.storeName || p.vendor?.name || '',
-              price: basePrice,
-              discountPrice: sellingPrice,
-              hasDiscount,
-              discountPercent,
-              category: p.category || '',
-              tags: Array.isArray(p.tags) ? p.tags : [],
-              isFeatured: Boolean(p.isFeatured),
-              stock: Number(p.stock ?? 0),
-              rating: Number(p.rating || 0),
-              reviews: Number(p.numReviews || p.reviews?.length || 0),
-              rawReviews: Array.isArray(p.reviews) ? p.reviews : [],
-              image: p.images?.[0] || '/logo.png',
-              createdAt: p.createdAt,
-            };
-          });
-          setProducts(mapped);
-          setTotalProducts(Number(prodRes.data.total ?? mapped.length));
-        }
-
-        // 2. Fetch real active stores from database
-        try {
-          const storeRes = await api.get('/vendors/public-stores');
-          if (storeRes.data?.success && Array.isArray(storeRes.data.stores)) {
-            setStores(storeRes.data.stores);
-          }
-        } catch (storeErr) {
-          console.warn('Could not fetch stores:', storeErr.message);
-        }
-      } catch (err) {
-        console.error('Failed to fetch database products:', err);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchData();
-  }, []);
 
   const handleQuickAdd = (product) => {
     addToCart(product, 1);

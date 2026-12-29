@@ -13,6 +13,7 @@ const API_BASE_URL = getBaseUrl();
 
 const api = axios.create({
   baseURL: API_BASE_URL,
+  timeout: 20000,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -33,9 +34,24 @@ api.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
-// Response interceptor for handling 401 unauth
+// Response interceptor for auto cache invalidation & handling 401 unauth
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    const method = (response?.config?.method || 'get').toLowerCase();
+    if (['post', 'put', 'patch', 'delete'].includes(method)) {
+      const reqUrl = String(response?.config?.url || '');
+      let prefix = '';
+      if (reqUrl.includes('/products')) prefix = '/products';
+      else if (reqUrl.includes('/vendors')) prefix = '/vendors/public-stores';
+      else if (reqUrl.includes('/banners')) prefix = '/banners';
+      else if (reqUrl.includes('/contact') || reqUrl.includes('/settings')) prefix = '/contact/site-settings';
+
+      if (typeof window !== 'undefined' && prefix) {
+        window.dispatchEvent(new CustomEvent('sr-api-cache-invalidate', { detail: { prefix } }));
+      }
+    }
+    return response;
+  },
   (error) => {
     if (error.response && error.response.status === 401) {
       // If unauthorized and token exists, clear expired token

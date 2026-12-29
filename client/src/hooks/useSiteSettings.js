@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import api from '../services/api';
+import { fetchWithDedup, getCachedQuery } from '../utils/apiCache';
 
 export const DEFAULT_SITE_SETTINGS = {
   platformName: 'Sri Venkateswara India (SR Marketplace)',
@@ -22,23 +22,38 @@ export const DEFAULT_SITE_SETTINGS = {
 
 let cachedSiteSettings = null;
 
+const SETTINGS_ENDPOINT = '/contact/site-settings';
+const SETTINGS_TTL_MS = 120000;
+
 /**
  * Fetches and subscribes to public site location, address, phone, and email settings
- * so Footer, Contact, and About pages automatically update when Admin changes Settings.
+ * with in-flight deduplication so Navbar/Footer/Contact/About share a single request.
  */
 export const useSiteSettings = () => {
-  const [siteSettings, setSiteSettings] = useState(
-    () => cachedSiteSettings || DEFAULT_SITE_SETTINGS
-  );
+  const [siteSettings, setSiteSettings] = useState(() => {
+    const cached = getCachedQuery(SETTINGS_ENDPOINT);
+    if (cached?.data?.settings) {
+      return { ...DEFAULT_SITE_SETTINGS, ...cached.data.settings };
+    }
+    return cachedSiteSettings || DEFAULT_SITE_SETTINGS;
+  });
 
   useEffect(() => {
     let mounted = true;
 
-    const loadSettings = async () => {
+    const loadSettings = async (force = false) => {
+      const existing = getCachedQuery(SETTINGS_ENDPOINT);
+      if (!force && existing && Date.now() - existing.updatedAt < SETTINGS_TTL_MS && existing.data?.settings) {
+        const merged = { ...DEFAULT_SITE_SETTINGS, ...existing.data.settings };
+        cachedSiteSettings = merged;
+        if (mounted) setSiteSettings(merged);
+        return;
+      }
+
       try {
-        const res = await api.get('/contact/site-settings');
-        if (mounted && res.data?.success && res.data.settings) {
-          const merged = { ...DEFAULT_SITE_SETTINGS, ...res.data.settings };
+        const payload = await fetchWithDedup(SETTINGS_ENDPOINT);
+        if (mounted && payload?.success && payload.settings) {
+          const merged = { ...DEFAULT_SITE_SETTINGS, ...payload.settings };
           cachedSiteSettings = merged;
           setSiteSettings(merged);
         }
@@ -47,7 +62,7 @@ export const useSiteSettings = () => {
       }
     };
 
-    loadSettings();
+    loadSettings(false);
 
     const handleUpdated = (evt) => {
       if (evt?.detail && typeof evt.detail === 'object') {
@@ -55,7 +70,7 @@ export const useSiteSettings = () => {
         cachedSiteSettings = merged;
         if (mounted) setSiteSettings(merged);
       } else {
-        loadSettings();
+        loadSettings(true);
       }
     };
 

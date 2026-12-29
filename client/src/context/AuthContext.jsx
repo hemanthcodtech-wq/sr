@@ -14,7 +14,12 @@ export const AuthProvider = ({ children }) => {
     }
   });
   const [token, setToken] = useState(() => localStorage.getItem('token') || null);
-  const [loading, setLoading] = useState(true);
+  // Render immediately for guests and cached authenticated sessions; refresh /auth/me silently in background
+  const [loading, setLoading] = useState(() => {
+    const hasToken = Boolean(localStorage.getItem('token'));
+    const hasCachedUser = Boolean(localStorage.getItem('user'));
+    return hasToken && !hasCachedUser;
+  });
 
   // Load current user profile from server if token exists
   const fetchCurrentUser = async () => {

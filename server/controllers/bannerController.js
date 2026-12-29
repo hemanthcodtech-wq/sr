@@ -48,10 +48,9 @@ exports.getActiveBanners = async (req, res) => {
       return res.status(200).json({ success: true, count: 0, banners: [] });
     }
 
-    const banners = await Banner.find({ isActive: true, ...PLATFORM_BANNER_FILTER }).sort({
-      order: 1,
-      createdAt: -1,
-    });
+    const banners = await Banner.find({ isActive: true, ...PLATFORM_BANNER_FILTER })
+      .sort({ order: 1, createdAt: -1 })
+      .lean();
     res.status(200).json({
       success: true,
       count: banners.length,
@@ -83,7 +82,9 @@ exports.getStoreBanners = async (req, res) => {
     const banners = await Banner.find({
       isActive: true,
       $or: [{ store: store._id }, { vendor: store.vendor }],
-    }).sort({ order: 1, createdAt: -1 });
+    })
+      .sort({ order: 1, createdAt: -1 })
+      .lean();
 
     res.status(200).json({
       success: true,

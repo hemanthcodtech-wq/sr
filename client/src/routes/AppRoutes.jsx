@@ -1,62 +1,65 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { Routes, Route, Navigate, useParams } from 'react-router-dom';
 import ProtectedRoute from './ProtectedRoute';
+import { PageLoader } from '../components/LoadingScreen';
 
-// Public Pages
+// Eager load primary landing storefront for instant first paint
 import Home from '../pages/Home';
-import Products from '../pages/Products';
-import ProductDetail from '../pages/ProductDetail';
-import Cart from '../pages/Cart';
-import Wishlist from '../pages/Wishlist';
-import Login from '../pages/Login';
-import Register from '../pages/Register';
-import VerifyOtp from '../pages/VerifyOtp';
-import About from '../pages/About';
-import Contact from '../pages/Contact';
-import Stores from '../pages/Stores';
-import StoreDetail from '../pages/StoreDetail';
-import NotFound from '../pages/NotFound';
+
+// Route-split secondary, vendor, and admin chunks so initial page load stays tiny & fast
+const Products = lazy(() => import('../pages/Products'));
+const ProductDetail = lazy(() => import('../pages/ProductDetail'));
+const Cart = lazy(() => import('../pages/Cart'));
+const Wishlist = lazy(() => import('../pages/Wishlist'));
+const Login = lazy(() => import('../pages/Login'));
+const Register = lazy(() => import('../pages/Register'));
+const VerifyOtp = lazy(() => import('../pages/VerifyOtp'));
+const About = lazy(() => import('../pages/About'));
+const Contact = lazy(() => import('../pages/Contact'));
+const Stores = lazy(() => import('../pages/Stores'));
+const StoreDetail = lazy(() => import('../pages/StoreDetail'));
+const NotFound = lazy(() => import('../pages/NotFound'));
 
 // Legal Pages
-import Terms from '../pages/legal/Terms';
-import Privacy from '../pages/legal/Privacy';
-import ReturnRefund from '../pages/legal/ReturnRefund';
-import Shipping from '../pages/legal/Shipping';
+const Terms = lazy(() => import('../pages/legal/Terms'));
+const Privacy = lazy(() => import('../pages/legal/Privacy'));
+const ReturnRefund = lazy(() => import('../pages/legal/ReturnRefund'));
+const Shipping = lazy(() => import('../pages/legal/Shipping'));
 
 // Protected Customer Pages
-import Checkout from '../pages/Checkout';
-import MyOrders from '../pages/MyOrders';
-import Profile from '../pages/Profile';
-import OrderTracking from '../pages/OrderTracking';
+const Checkout = lazy(() => import('../pages/Checkout'));
+const MyOrders = lazy(() => import('../pages/MyOrders'));
+const Profile = lazy(() => import('../pages/Profile'));
+const OrderTracking = lazy(() => import('../pages/OrderTracking'));
 
 // Vendor Pages
-import VendorRegister from '../pages/VendorRegister';
-import VendorDashboard from '../pages/vendor/VendorDashboard';
-import VendorProducts from '../pages/vendor/VendorProducts';
-import VendorOrders from '../pages/vendor/VendorOrders';
-import VendorOrderDetail from '../pages/vendor/VendorOrderDetail';
-import VendorWallet from '../pages/vendor/VendorWallet';
-import VendorPromote from '../pages/vendor/VendorPromote';
-import VendorStoreProfile from '../pages/vendor/VendorStoreProfile';
-import VendorBanners from '../pages/vendor/VendorBanners';
+const VendorRegister = lazy(() => import('../pages/VendorRegister'));
+const VendorDashboard = lazy(() => import('../pages/vendor/VendorDashboard'));
+const VendorProducts = lazy(() => import('../pages/vendor/VendorProducts'));
+const VendorOrders = lazy(() => import('../pages/vendor/VendorOrders'));
+const VendorOrderDetail = lazy(() => import('../pages/vendor/VendorOrderDetail'));
+const VendorWallet = lazy(() => import('../pages/vendor/VendorWallet'));
+const VendorPromote = lazy(() => import('../pages/vendor/VendorPromote'));
+const VendorStoreProfile = lazy(() => import('../pages/vendor/VendorStoreProfile'));
+const VendorBanners = lazy(() => import('../pages/vendor/VendorBanners'));
 
 // Admin Pages
-import AdminLogin from '../pages/admin/AdminLogin';
-import AdminDashboard from '../pages/admin/AdminDashboard';
-import AdminOrders from '../pages/admin/AdminOrders';
-import AdminDropshipOrders from '../pages/admin/AdminDropshipOrders';
-import AdminVendorOrders from '../pages/admin/AdminVendorOrders';
-import AdminProducts from '../pages/admin/AdminProducts';
-import AdminProductEdit from '../pages/admin/AdminProductEdit';
-import AdminProductAnalytics from '../pages/admin/AdminProductAnalytics';
-import AdminVendorProducts from '../pages/admin/AdminVendorProducts';
-import AdminPlans from '../pages/admin/AdminPlans';
-import AdminVendors from '../pages/admin/AdminVendors';
-import AdminVendorDetail from '../pages/admin/AdminVendorDetail';
-import AdminSettlements from '../pages/admin/AdminSettlements';
-import AdminSettings from '../pages/admin/AdminSettings';
-import AdminCoupons from '../pages/admin/AdminCoupons';
-import AdminBanners from '../pages/admin/AdminBanners';
+const AdminLogin = lazy(() => import('../pages/admin/AdminLogin'));
+const AdminDashboard = lazy(() => import('../pages/admin/AdminDashboard'));
+const AdminOrders = lazy(() => import('../pages/admin/AdminOrders'));
+const AdminDropshipOrders = lazy(() => import('../pages/admin/AdminDropshipOrders'));
+const AdminVendorOrders = lazy(() => import('../pages/admin/AdminVendorOrders'));
+const AdminProducts = lazy(() => import('../pages/admin/AdminProducts'));
+const AdminProductEdit = lazy(() => import('../pages/admin/AdminProductEdit'));
+const AdminProductAnalytics = lazy(() => import('../pages/admin/AdminProductAnalytics'));
+const AdminVendorProducts = lazy(() => import('../pages/admin/AdminVendorProducts'));
+const AdminPlans = lazy(() => import('../pages/admin/AdminPlans'));
+const AdminVendors = lazy(() => import('../pages/admin/AdminVendors'));
+const AdminVendorDetail = lazy(() => import('../pages/admin/AdminVendorDetail'));
+const AdminSettlements = lazy(() => import('../pages/admin/AdminSettlements'));
+const AdminSettings = lazy(() => import('../pages/admin/AdminSettings'));
+const AdminCoupons = lazy(() => import('../pages/admin/AdminCoupons'));
+const AdminBanners = lazy(() => import('../pages/admin/AdminBanners'));
 
 const AdminMerchantDetailRedirect = () => {
   const { id } = useParams();
@@ -65,7 +68,8 @@ const AdminMerchantDetailRedirect = () => {
 
 const AppRoutes = () => {
   return (
-    <Routes>
+    <Suspense fallback={<PageLoader />}>
+      <Routes>
       {/* Public Pages */}
       <Route path="/" element={<Home />} />
       <Route path="/products" element={<Products />} />
@@ -367,7 +371,8 @@ const AppRoutes = () => {
 
       {/* 404 Catch-All Route */}
       <Route path="*" element={<NotFound />} />
-    </Routes>
+      </Routes>
+    </Suspense>
   );
 };
 

@@ -225,6 +225,7 @@ storeSchema.set('toJSON', {
 });
 
 // Compound Indexes for Performance
+storeSchema.index({ status: 1, rating: -1, createdAt: -1 });
 storeSchema.index({ status: 1, planExpiresAt: 1 });
 storeSchema.index({ slug: 1 });
 

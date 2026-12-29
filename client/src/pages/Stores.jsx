@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Store,
@@ -10,32 +10,19 @@ import {
   ArrowRight,
   CheckCircle2,
 } from 'lucide-react';
-import api from '../services/api';
+import useApiQuery from '../hooks/useApiQuery';
 import { getS3ViewUrl } from '../utils/s3File';
 import { getStorePath } from '../utils/storeSlug';
 
 const Stores = () => {
-  const [stores, setStores] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
 
-  useEffect(() => {
-    const fetchStores = async () => {
-      try {
-        const res = await api.get('/vendors/public-stores');
-        if (res.data?.success) {
-          setStores(res.data.stores || []);
-        }
-      } catch (err) {
-        console.error('Error fetching public stores:', err);
-      } finally {
-        setLoading(false);
-      }
-    };
+  const { data: storesPayload, loading } = useApiQuery('/vendors/public-stores', {
+    staleTime: 60000,
+  });
 
-    fetchStores();
-  }, []);
+  const stores = useMemo(() => storesPayload?.stores || [], [storesPayload]);
 
   const categories = ['All', ...new Set(stores.map((s) => s.category).filter(Boolean))];
 

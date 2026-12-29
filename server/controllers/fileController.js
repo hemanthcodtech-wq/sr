@@ -6,7 +6,36 @@ const {
   listFilesInS3,
   deleteFromS3,
   extractS3Key,
+  isS3Configured,
 } = require('../config/s3');
+
+// Bounded in-memory presigned URL cache so S3 image views offload directly to S3 CDN
+// instead of streaming megabytes through the Node/EC2 server under concurrent load.
+const SIGNED_VIEW_CACHE_MAX = 2500;
+const SIGNED_VIEW_TTL_MS = 45 * 60 * 1000;
+const signedViewCache = new Map();
+
+const getCachedPresignedViewUrl = async (keyOrUrl) => {
+  const cleanKey = extractS3Key(keyOrUrl);
+  if (!cleanKey) return null;
+
+  const now = Date.now();
+  const cached = signedViewCache.get(cleanKey);
+  if (cached && cached.expiresAt > now) {
+    return cached.url;
+  }
+
+  const url = await getSignedS3Url(cleanKey, { expiresIn: 3600 });
+  if (signedViewCache.size >= SIGNED_VIEW_CACHE_MAX) {
+    const oldest = signedViewCache.keys().next().value;
+    if (oldest) signedViewCache.delete(oldest);
+  }
+  signedViewCache.set(cleanKey, {
+    url,
+    expiresAt: now + SIGNED_VIEW_TTL_MS,
+  });
+  return url;
+};
 
 // @desc    Upload a single image or file to AWS S3
 // @route   POST /api/files/upload
@@ -91,7 +120,7 @@ exports.listS3Files = async (req, res, next) => {
   }
 };
 
-// @desc    Stream/fetch an image or file inline from AWS S3
+// @desc    Stream/fetch an image or file inline from AWS S3 (or redirect directly to cached S3 presigned URL)
 // @route   GET /api/files/view
 // @access  Public
 exports.viewS3File = async (req, res, next) => {
@@ -101,12 +130,33 @@ exports.viewS3File = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'key or url query parameter is required' });
     }
 
+    // Offload image/media transfer directly to AWS S3 via cached 302 presigned redirect unless ?proxy=1 is requested
+    if (req.query.proxy !== '1' && process.env.AWS_S3_PROXY_ONLY !== 'true' && isS3Configured()) {
+      try {
+        const signedUrl = await getCachedPresignedViewUrl(keyOrUrl);
+        if (signedUrl) {
+          res.setHeader('Cache-Control', 'public, max-age=1800, stale-while-revalidate=3600');
+          res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+          return res.redirect(302, signedUrl);
+        }
+      } catch (signErr) {
+        console.warn('[S3 Presign View Fallback]:', signErr.message);
+      }
+    }
+
     const file = await getFileFromS3(keyOrUrl);
+    if (file.etag && req.headers['if-none-match'] === file.etag) {
+      return res.status(304).end();
+    }
+
     res.setHeader('Content-Type', file.contentType || 'application/octet-stream');
     if (file.contentLength) {
       res.setHeader('Content-Length', file.contentLength);
     }
-    res.setHeader('Cache-Control', 'public, max-age=31536000');
+    if (file.etag) {
+      res.setHeader('ETag', file.etag);
+    }
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     res.setHeader('Content-Disposition', `inline; filename="${path.basename(file.key)}"`);
 

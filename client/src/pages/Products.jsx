@@ -1,23 +1,21 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Filter, SlidersHorizontal, Search, RotateCcw, Package } from 'lucide-react';
 import ProductCard from '../components/ProductCard';
-import api from '../services/api';
+import useApiQuery from '../hooks/useApiQuery';
 
 const categoriesList = ['All', 'Electronics', 'Home & Kitchen', 'Toys', 'Beauty', 'Fitness', 'Fashion', 'Automotive'];
 
 const Products = () => {
   const [searchParams, setSearchParams] = useSearchParams();
-  const [products, setProducts] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [total, setTotal] = useState(0);
 
   // Filters state initialized from query params
   const [selectedCategory, setSelectedCategory] = useState(searchParams.get('category') || 'All');
   const [keyword, setKeyword] = useState(searchParams.get('keyword') || '');
-  const [sortBy, setSortBy] = useState('newest');
+  const [sortBy, setSortBy] = useState(searchParams.get('sort') || 'newest');
   const [minPrice, setMinPrice] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
+  const [appliedPriceRange, setAppliedPriceRange] = useState({ min: '', max: '' });
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
   const [mobileCols, setMobileCols] = useState(() => {
     const saved = localStorage.getItem('shoppinest_catalog_cols');
@@ -39,40 +37,40 @@ const Products = () => {
     if (categoryParam) setSelectedCategory(categoryParam);
     const keywordParam = searchParams.get('keyword');
     if (keywordParam !== null) setKeyword(keywordParam);
+    const sortParam = searchParams.get('sort');
+    if (sortParam) setSortBy(sortParam);
   }, [searchParams]);
 
-  useEffect(() => {
-    fetchProducts();
-  }, [selectedCategory, keyword, sortBy]);
-
-  const fetchProducts = async () => {
-    setLoading(true);
-    try {
-      const params = new URLSearchParams();
-      if (selectedCategory && selectedCategory !== 'All') params.append('category', selectedCategory);
-      if (keyword) params.append('keyword', keyword);
-      if (minPrice) params.append('minPrice', minPrice);
-      if (maxPrice) params.append('maxPrice', maxPrice);
-
-      if (sortBy === 'price-asc') params.append('sort', 'price-asc');
-      else if (sortBy === 'price-desc') params.append('sort', 'price-desc');
-      else if (sortBy === 'rating') params.append('sort', 'rating');
-
-      const res = await api.get(`/products?${params.toString()}`);
-      if (res.data && res.data.success) {
-        setProducts(res.data.products);
-        setTotal(res.data.total || res.data.products.length);
-      }
-    } catch (err) {
-      console.error('Failed to load products:', err);
-    } finally {
-      setLoading(false);
+  const queryParams = useMemo(() => {
+    const p = {};
+    if (selectedCategory && selectedCategory !== 'All') p.category = selectedCategory;
+    if (keyword) p.keyword = keyword;
+    if (appliedPriceRange.min) p.minPrice = appliedPriceRange.min;
+    if (appliedPriceRange.max) p.maxPrice = appliedPriceRange.max;
+    if (sortBy === 'price-asc' || sortBy === 'price-desc' || sortBy === 'rating') {
+      p.sort = sortBy;
     }
-  };
+    return p;
+  }, [selectedCategory, keyword, appliedPriceRange.min, appliedPriceRange.max, sortBy]);
+
+  const { data: productsPayload, loading, refetch } = useApiQuery('/products', {
+    params: queryParams,
+    staleTime: 45000,
+    keepPreviousData: true,
+  });
+
+  const products = useMemo(() => productsPayload?.products || [], [productsPayload]);
+  const total = Number(productsPayload?.total ?? products.length);
 
   const handlePriceApply = (e) => {
     e.preventDefault();
-    fetchProducts();
+    const nextMin = minPrice.trim();
+    const nextMax = maxPrice.trim();
+    if (nextMin === appliedPriceRange.min && nextMax === appliedPriceRange.max) {
+      refetch();
+    } else {
+      setAppliedPriceRange({ min: nextMin, max: nextMax });
+    }
   };
 
   const handleResetFilters = () => {
@@ -80,6 +78,7 @@ const Products = () => {
     setKeyword('');
     setMinPrice('');
     setMaxPrice('');
+    setAppliedPriceRange({ min: '', max: '' });
     setSortBy('newest');
     setSearchParams({});
   };

@@ -3,11 +3,13 @@ const dotenv = require('dotenv');
 const cors = require('cors');
 const morgan = require('morgan');
 const path = require('path');
+const zlib = require('zlib');
 
 // Load environment variables
 dotenv.config();
 
 const { normalizeS3UrlForClient } = require('./config/s3');
+const { invalidateCache } = require('./utils/responseCache');
 
 // Connect to Database
 const mongoose = require('mongoose');
@@ -39,6 +41,60 @@ app.use(
 );
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+
+// Lightweight Gzip compression for JSON/text API responses (> 1KB) when not already encoded
+app.use((req, res, next) => {
+  const acceptsGzip = /\bgzip\b/i.test(req.headers['accept-encoding'] || '');
+  if (!acceptsGzip || req.path.startsWith('/api/files/')) {
+    return next();
+  }
+
+  const origSend = res.send.bind(res);
+  res.send = (body) => {
+    if (
+      res.headersSent ||
+      res.getHeader('Content-Encoding') ||
+      (typeof body !== 'string' && !Buffer.isBuffer(body))
+    ) {
+      return origSend(body);
+    }
+
+    const byteLen = Buffer.isBuffer(body) ? body.length : Buffer.byteLength(body);
+    if (byteLen < 1024) {
+      return origSend(body);
+    }
+
+    try {
+      const compressed = zlib.gzipSync(body, { level: 6 });
+      res.setHeader('Content-Encoding', 'gzip');
+      res.setHeader('Vary', 'Accept-Encoding');
+      res.removeHeader('Content-Length');
+      return res.end(compressed);
+    } catch {
+      return origSend(body);
+    }
+  };
+
+  next();
+});
+
+// Auto-invalidate public response caches after write mutations succeed
+app.use((req, res, next) => {
+  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
+    return next();
+  }
+  res.on('finish', () => {
+    if (res.statusCode < 200 || res.statusCode >= 400) return;
+    const p = req.path || '';
+    if (p.startsWith('/api/products')) invalidateCache('products', 'stores');
+    else if (p.startsWith('/api/banners')) invalidateCache('banners');
+    else if (p.startsWith('/api/vendors')) invalidateCache('stores', 'products');
+    else if (p.startsWith('/api/plans')) invalidateCache('plans');
+    else if (p.startsWith('/api/admin')) invalidateCache('products', 'stores', 'banners', 'plans', 'settings');
+    else if (p.startsWith('/api/orders')) invalidateCache('products');
+  });
+  next();
+});
 
 // Rewrite S3 URLs / relative /api/files/ paths in JSON responses so private S3 assets load cross-origin
 app.use((req, res, next) => {

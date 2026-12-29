@@ -233,7 +233,12 @@ productSchema.virtual('discountPercentage').get(function () {
   return 0;
 });
 
-// Compound Indexes for Catalog Search & Vendor Operations
+// Compound Indexes for Catalog Search, Sorting & Vendor Operations
+productSchema.index({ createdAt: -1, _id: -1 });
+productSchema.index({ isFeatured: 1, createdAt: -1 });
+productSchema.index({ category: 1, createdAt: -1 });
+productSchema.index({ rating: -1, _id: -1 });
+productSchema.index({ price: 1, _id: 1 });
 productSchema.index({ vendor: 1, status: 1 });
 productSchema.index({ store: 1, status: 1 });
 productSchema.index({ sourcePlatform: 1, isDeoDapProduct: 1 });

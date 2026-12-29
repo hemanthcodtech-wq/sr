@@ -13,6 +13,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import api from '../services/api';
+import useApiQuery from '../hooks/useApiQuery';
 import { getS3ViewUrl } from '../utils/s3File';
 
 const defaultBannerSlides = [
@@ -83,49 +84,35 @@ const defaultBannerSlides = [
 ];
 
 const HeroCarousel = ({ endpoint = '/banners', compact = false }) => {
-  const [activeSlides, setActiveSlides] = useState([]);
   const [current, setCurrent] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const [touchStartX, setTouchStartX] = useState(null);
 
-  // Fetch active custom banners strictly from database (platform home or specific vendor store)
-  useEffect(() => {
-    if (!endpoint) {
-      setActiveSlides([]);
-      return;
+  const { data: bannerPayload } = useApiQuery(endpoint || '', {
+    enabled: Boolean(endpoint),
+    staleTime: 60000,
+    keepPreviousData: false,
+  });
+
+  const activeSlides = React.useMemo(() => {
+    if (!endpoint || !bannerPayload?.success || !Array.isArray(bannerPayload?.banners)) {
+      return [];
     }
-    let mounted = true;
-    const fetchBanners = async () => {
-      try {
-        const res = await api.get(endpoint);
-        if (!mounted) return;
-        if (res.data?.success && res.data.banners?.length > 0) {
-          const mappedBanners = res.data.banners.map((b) => ({
-            id: b._id,
-            isCustom: true,
-            imageUrl: getS3ViewUrl(b.imageUrl, b.s3Key),
-            rawImageUrl: b.imageUrl || '',
-            s3Key: b.s3Key || '',
-            title: b.title,
-            subtitle: b.subtitle,
-            ctaLink: b.link || '/products',
-            theme: b.theme || 'gold',
-          }));
-          setActiveSlides(mappedBanners);
-          setCurrent(0);
-        } else {
-          setActiveSlides([]);
-        }
-      } catch (err) {
-        if (!mounted) return;
-        console.warn('Could not load database banners:', err.message);
-        setActiveSlides([]);
-      }
-    };
-    fetchBanners();
-    return () => {
-      mounted = false;
-    };
+    return bannerPayload.banners.map((b) => ({
+      id: b._id,
+      isCustom: true,
+      imageUrl: getS3ViewUrl(b.imageUrl, b.s3Key),
+      rawImageUrl: b.imageUrl || '',
+      s3Key: b.s3Key || '',
+      title: b.title,
+      subtitle: b.subtitle,
+      ctaLink: b.link || '/products',
+      theme: b.theme || 'gold',
+    }));
+  }, [endpoint, bannerPayload]);
+
+  useEffect(() => {
+    setCurrent(0);
   }, [endpoint]);
 
   // Auto-advance slides every 6 seconds unless hovered

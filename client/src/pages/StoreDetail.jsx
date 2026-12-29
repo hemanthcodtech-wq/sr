@@ -25,6 +25,7 @@ import {
   Quote,
 } from 'lucide-react';
 import api from '../services/api';
+import useApiQuery from '../hooks/useApiQuery';
 import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
 import HeroCarousel from '../components/HeroCarousel';
@@ -48,15 +49,48 @@ const StoreDetail = () => {
   const { addToCart, toggleWishlist, isInWishlist } = useCart();
   const { success } = useToast();
 
-  const [store, setStore] = useState(null);
-  const [products, setProducts] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [isExpired, setIsExpired] = useState(false);
-
   const [activeCategory, setActiveCategory] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState('newest');
   const [reviewIndex, setReviewIndex] = useState(0);
+
+  const {
+    data: storePayload,
+    loading,
+    error: storeError,
+  } = useApiQuery(id ? `/vendors/public-stores/${encodeURIComponent(id)}` : '', {
+    enabled: Boolean(id),
+    staleTime: 45000,
+    keepPreviousData: false,
+  });
+
+  const isExpired =
+    storeError?.response?.status === 403 && Boolean(storeError?.response?.data?.isExpired);
+  const store = storePayload?.success ? storePayload.store : null;
+
+  const products = useMemo(() => {
+    if (!storePayload?.success || !store) return [];
+    const vendorId = store?.vendor?._id || store?.vendor;
+    const storeId = store?._id;
+    const rawProducts = storePayload.products || [];
+    return rawProducts.filter((p) => {
+      const pVendorId = (p.vendor?._id || p.vendor || '').toString();
+      const pStoreId = (p.store?._id || p.store || '').toString();
+      if (vendorId && pVendorId === vendorId.toString()) return true;
+      if (storeId && pStoreId === storeId.toString()) return true;
+      return false;
+    });
+  }, [storePayload, store]);
+
+  useEffect(() => {
+    if (!store) return;
+    const canonicalSlug = store?.slug || toStoreSlug(store?.storeName);
+    if (canonicalSlug && decodeURIComponent(id || '') !== canonicalSlug) {
+      navigate(getStorePath(store), { replace: true });
+    }
+    setActiveCategory('All');
+    setSearchQuery('');
+  }, [store, id, navigate]);
 
   const handleShare = () => {
     try {
@@ -76,58 +110,7 @@ const StoreDetail = () => {
     }
   };
 
-  useEffect(() => {
-    let isMounted = true;
-    const fetchStore = async () => {
-      try {
-        setLoading(true);
-        const res = await api.get(`/vendors/public-stores/${id}`);
-        if (!isMounted) return;
-
-        if (res.data?.success) {
-          const storeData = res.data.store;
-          setStore(storeData);
-
-          const vendorId = storeData?.vendor?._id || storeData?.vendor;
-          const storeId = storeData?._id;
-
-          // Rewrite route cleanly to store name slug (while supporting legacy ObjectId links)
-          const canonicalSlug = storeData?.slug || toStoreSlug(storeData?.storeName);
-          if (canonicalSlug && decodeURIComponent(id || '') !== canonicalSlug) {
-            navigate(getStorePath(storeData), { replace: true });
-          }
-
-          // Show strictly only this vendor's products
-          const rawProducts = res.data.products || [];
-          const vendorOnlyProducts = rawProducts.filter((p) => {
-            const pVendorId = (p.vendor?._id || p.vendor || '').toString();
-            const pStoreId = (p.store?._id || p.store || '').toString();
-            if (vendorId && pVendorId === vendorId.toString()) return true;
-            if (storeId && pStoreId === storeId.toString()) return true;
-            return false;
-          });
-
-          setProducts(vendorOnlyProducts);
-          setActiveCategory('All');
-          setSearchQuery('');
-        }
-      } catch (err) {
-        if (!isMounted) return;
-        if (err.response?.status === 403 && err.response?.data?.isExpired) {
-          setIsExpired(true);
-        }
-        console.error('Error fetching store details:', err);
-      } finally {
-        if (isMounted) setLoading(false);
-      }
-    };
-
-    fetchStore();
-
-    return () => {
-      isMounted = false;
-    };
-  }, [id, navigate]);
+  // Storefront data hydrated cleanly via useApiQuery hook above
 
   // Normalized product cards (matching Home.jsx)
   const normalizedProducts = useMemo(() => {

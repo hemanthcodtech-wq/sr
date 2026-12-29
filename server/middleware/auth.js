@@ -25,11 +25,17 @@ const protect = async (req, res, next) => {
 
       let foundUser = null;
       if (mongoose.Types.ObjectId.isValid(decoded.id)) {
-        foundUser = await User.findById(decoded.id).populate('store');
+        foundUser = await User.findById(decoded.id)
+          .select('-password -emailOtp -emailOtpExpires')
+          .populate('store', 'storeName slug status logo planExpiresAt activePlan')
+          .lean();
       }
 
       if (!foundUser && decoded.email) {
-        foundUser = await User.findOne({ email: decoded.email }).populate('store');
+        foundUser = await User.findOne({ email: decoded.email })
+          .select('-password -emailOtp -emailOtpExpires')
+          .populate('store', 'storeName slug status logo planExpiresAt activePlan')
+          .lean();
       }
 
       req.user = foundUser;
@@ -82,7 +88,10 @@ const optionalProtect = async (req, res, next) => {
       if (mongoose.connection.readyState !== 1) {
         req.user = mockUsers.find((u) => u._id === decoded.id) || null;
       } else if (mongoose.Types.ObjectId.isValid(decoded.id)) {
-        req.user = await User.findById(decoded.id).populate('store');
+        req.user = await User.findById(decoded.id)
+          .select('-password -emailOtp -emailOtpExpires')
+          .populate('store', 'storeName slug status logo planExpiresAt activePlan')
+          .lean();
       }
     } catch (_) {
       req.user = null;

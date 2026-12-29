@@ -22,10 +22,11 @@ const {
   sourceAdminProduct,
 } = require('../controllers/vendorController');
 const { protect, authorize } = require('../middleware/auth');
+const { cacheResponse } = require('../utils/responseCache');
 
-// Public Storefront Endpoints
-router.get('/public-stores', getPublicStores);
-router.get('/public-stores/:idOrSlug', getPublicStoreByIdOrSlug);
+// Public Storefront Endpoints (Cached & coalesced for high concurrent traffic)
+router.get('/public-stores', cacheResponse('stores', 45000, 'public, max-age=45, stale-while-revalidate=90'), getPublicStores);
+router.get('/public-stores/:idOrSlug', cacheResponse('stores', 30000, 'public, max-age=30, stale-while-revalidate=60'), getPublicStoreByIdOrSlug);
 
 router.post('/submit-application', protect, submitMerchantApplication);
 router.get('/enrollment-status', protect, getEnrollmentStatus);

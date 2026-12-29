@@ -1231,8 +1231,9 @@ exports.getPublicStoreByIdOrSlug = async (req, res, next) => {
     const products = await Product.find({
       $or: [{ vendor: vendorId }, { store: store._id }],
     })
+      .select('-csvData -seoDescription')
       .populate('store', 'storeName logo rating numReviews')
-      .populate('vendor', 'name email role')
+      .populate('vendor', 'name role')
       .sort({ createdAt: -1 })
       .lean();
 
